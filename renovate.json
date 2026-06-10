@@ -1,0 +1,49 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "docker:enableMajor"
+  ],
+  "labels": ["dependencies"],
+  "minimumReleaseAge": "14 days",
+  "packageRules": [
+    {
+      "description": "Disable patch-level updates (only minor and major)",
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["patch"],
+      "enabled": false
+    },
+    {
+      "description": "Major updates: longer stabilization (30 days)",
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["major"],
+      "minimumReleaseAge": "30 days"
+    },
+    {
+      "description": "Disable images pinned to latest (no semver to track)",
+      "matchDatasources": ["docker"],
+      "matchCurrentVersion": "/^latest$/",
+      "enabled": false
+    },
+    {
+      "description": "Group all Traefik updates",
+      "matchPackageNames": ["traefik"],
+      "groupName": "traefik"
+    },
+    {
+      "description": "Group Forgejo updates",
+      "matchPackageNames": ["codeberg/forgejo"],
+      "groupName": "forgejo"
+    }
+  ],
+  "regexManagers": [
+    {
+      "fileMatch": ["(^|/)docker-compose\\.ya?ml$", "(^|/)compose\\.ya?ml$", "(^|/)\\.env$"],
+      "matchStrings": [
+        "image:\\s*['\"]?(?<depName>[^:]+):(?<currentValue>[^'\"\\s]+)",
+        "_IMAGE=(?<depName>[^:]+):(?<currentValue>.+)"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}

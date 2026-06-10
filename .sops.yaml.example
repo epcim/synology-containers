@@ -1,0 +1,12 @@
+creation_rules:
+
+# env secrets
+- path_regex: .*\.[env|secret|secrets]$
+  age: >-
+    ssh-ed25519 XXXXXXX YOUR PUB KEY XXXXXXX
+
+# other
+- path_regex: .*
+  age: >-
+    ssh-ed25519 XXXXXXX YOUR PUB KEY XXXXXXX
+

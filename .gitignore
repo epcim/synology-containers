@@ -1,0 +1,44 @@
+# Synology system
+\#recycle
+@eaDir/
+.DS_Store
+Thumbs.db
+*.bkp
+
+# Application runtime data (backed up via Hyper Backup, not git)
+/**/data
+/**/db
+/**/cert
+
+# But keep .gitkeep files for directory structure
+!/**/.gitkeep
+
+# Decrypted secrets (from .env.enc → .env.secrets)
+**/.env.secrets
+
+# AGE private keys (NEVER commit)
+keys.txt
+*.age
+*.secret
+*.secrets
+
+# Local development
+.envrc.local
+*.sock
+
+# Editor/IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+
+# Stacks
+_stacks
+_stacks/*
+
+# temp
+.secrets.env

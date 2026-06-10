@@ -1,0 +1,101 @@
+# Synology ContainerManager deployment
+# Root-level stack: Forgejo must be online before Dockhand can pull _stacks from git
+services:
+  forgejo:
+    # renovate: datasource=docker depName=codeberg.org/forgejo/forgejo
+    image: codeberg.org/forgejo/forgejo:14
+    container_name: forgejo
+    restart: unless-stopped
+    depends_on:
+      forgejo-db:
+        condition: service_healthy
+    env_file:
+      - .env
+      - .env.secrets
+    environment:
+      - TZ=${TZ:-Europe/Prague}
+      - USER_UID=${PUID:-1026}
+      - USER_GID=${PGID:-100}
+      # Database (PostgreSQL)
+      - FORGEJO__database__DB_TYPE=postgres
+      - FORGEJO__database__HOST=forgejo-db:5432
+      - FORGEJO__database__NAME=${FORGEJO_DB_NAME:-forgejo}
+      - FORGEJO__database__USER=${FORGEJO_DB_USER:-forgejo}
+      - FORGEJO__database__PASSWD=${FORGEJO_DB_PASSWORD:-forgejo}
+      # Server
+      - FORGEJO__server__DOMAIN=forgejo.${LOCAL_DOMAIN}
+      - FORGEJO__server__ROOT_URL=https://forgejo.${LOCAL_DOMAIN}
+      - FORGEJO__server__HTTP_PORT=3000
+      - FORGEJO__server__SSH_DOMAIN=forgejo.${LOCAL_DOMAIN}
+      - FORGEJO__server__SSH_PORT=${FORGEJO_SSH_PORT:-2222}
+      - FORGEJO__server__SSH_LISTEN_PORT=22
+      - FORGEJO__server__LFS_START_SERVER=true
+      - FORGEJO__server__SSH_ALLOW_UNEXPECTED_AUTHORIZED_KEYS=true
+      # Packages / Container Registry
+      - FORGEJO__packages__ENABLED=${FORGEJO_PACKAGES_ENABLED:-true}
+      # Actions (CI/CD)
+      - FORGEJO__actions__ENABLED=${FORGEJO_ACTIONS_ENABLED:-true}
+      - FORGEJO__actions__DEFAULT_ACTIONS_URL=https://code.forgejo.org
+      # Service
+      - FORGEJO__service__DISABLE_REGISTRATION=${FORGEJO_DISABLE_REGISTRATION:-true}
+      - FORGEJO__service__REQUIRE_SIGNIN_VIEW=${FORGEJO_REQUIRE_SIGNIN:-false}
+      # SMTP (mapped from shared MAILER_* vars)
+      - FORGEJO__mailer__ENABLED=true
+      - FORGEJO__mailer__PROTOCOL=smtp+starttls
+      - FORGEJO__mailer__SMTP_ADDR=${MAILER_HOST:-}
+      - FORGEJO__mailer__SMTP_PORT=${MAILER_PORT:-587}
+      - FORGEJO__mailer__USER=${MAILER_AUTH_USER:-}
+      - FORGEJO__mailer__PASSWD=${MAILER_AUTH_PASSWORD:-}
+      - FORGEJO__mailer__FROM=${MAILER_NOREPLY_EMAIL:-}
+    volumes:
+      - forgejo-data:/data
+    ports:
+      - "${FORGEJO_SSH_PORT:-2222}:22"
+    networks:
+      - traefik_proxy
+      - internal
+    labels:
+      - "dockhand.ignore=true"
+      - "komodo.ignore=true"
+      - "traefik.enable=true"
+      - "traefik.http.routers.forgejo.rule=Host(`forgejo.${LOCAL_DOMAIN}`)"
+      - "traefik.http.routers.forgejo.entrypoints=web"
+      - "traefik.http.services.forgejo.loadbalancer.server.port=3000"
+      # Homepage
+      - "homepage.group=Infrastructure"
+      - "homepage.name=Forgejo"
+      - "homepage.icon=forgejo"
+      - "homepage.href=https://forgejo.${LOCAL_DOMAIN}"
+      - "homepage.description=Git server"
+
+  forgejo-db:
+    # renovate: datasource=docker depName=postgres
+    image: postgres:16-alpine
+    container_name: forgejo-db
+    restart: unless-stopped
+    env_file:
+      - .env
+      - .env.secrets
+    environment:
+      - POSTGRES_DB=${FORGEJO_DB_NAME:-forgejo}
+      - POSTGRES_USER=${FORGEJO_DB_USER:-forgejo}
+      - POSTGRES_PASSWORD=${FORGEJO_DB_PASSWORD:-forgejo}
+    volumes:
+      - forgejo-db:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${FORGEJO_DB_USER:-forgejo}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  forgejo-data:
+  forgejo-db:
+
+networks:
+  traefik_proxy:
+    external: true
+  internal:
+    driver: bridge

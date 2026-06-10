@@ -1,0 +1,262 @@
+# Dockhand operational recipes
+#
+# Day-to-day:
+#   just d sync paperless
+#   just d deploy homepage
+#   just d list
+#   just d info joplin
+#   just d env joplin
+#   just d set-secret KEY val stack
+#   just d set-secrets-from file stack
+
+set shell := ["fish", "-c"]
+
+# Dockhand API base URL
+API := env("DOCKHAND_API", "https://dockhand.example.familyds.net")
+
+# Default git repository ID in Dockhand (override: DOCKHAND_REPO_ID=<id>)
+REPO_ID := env("DOCKHAND_REPO_ID", "3")
+
+# Path to stacks directory (resolved from repo root)
+STACKS_DIR := justfile_directory() / ".." / "_stacks"
+
+# Status prefixes (colored)
+OK   := `printf '\033[32m✓\033[0m'`
+FAIL := `printf '\033[31m✗\033[0m'`
+WARN := `printf '\033[33m⚠\033[0m'`
+SKIP := `printf '\033[36m⏭\033[0m'`
+
+# [private] Resolve git stack name -> id
+_stack-id name:
+    @curl -sf "{{API}}/api/git/stacks" | jq -r --arg n "{{name}}" '[.[] | select(.stackName==$n)][0].id // empty'
+
+# Check Dockhand health
+health:
+    set -l resp (curl -sf "{{API}}/api/health"); or begin; echo "{{FAIL}} Dockhand not reachable at {{API}}"; exit 1; end; echo "{{OK}} $resp"
+
+# Register ALL stacks from _stacks/ (use `register <name>` for a single stack)
+register-all repo_id=REPO_ID:
+    #!/usr/bin/env fish
+    echo "Scanning {{STACKS_DIR}} for stacks..."
+    for dir in {{STACKS_DIR}}/*/
+        set -l name (basename $dir)
+        # Skip if no compose file
+        test -f "$dir/compose.yaml"; or test -f "$dir/docker-compose.yml"; or continue
+        just dockhand register $name {{repo_id}}
+    end
+
+# Register a stack in Dockhand (one-time, after deleting or adding new stack)
+register name repo_id=REPO_ID:
+    #!/usr/bin/env fish
+    ## CHECK IF EXISTS
+    set -l existing (curl -sf "{{API}}/api/git/stacks" | jq -r --arg n "{{name}}" '[.[] | select(.stackName==$n)][0].id // empty' 2>/dev/null)
+    test -n "$existing"; and begin; echo "{{SKIP}} {{name}} already registered (id: $existing)"; exit 0; end
+
+    ## DETECT COMPOSE FILE
+    set -l compose "{{name}}/compose.yaml"
+    curl -sf "{{API}}/api/git/repositories/{{repo_id}}" >/dev/null 2>&1; or begin; echo "{{FAIL}} repo {{repo_id}} not found"; exit 1; end
+
+    ## REGISTER
+    set -l payload (jq -n --arg n "{{name}}" --argjson r {{repo_id}} --arg c "$compose" --arg e "{{name}}/.env" '{stackName:$n, repositoryId:$r, composePath:$c, envFilePath:$e, autoUpdate:true, autoUpdateSchedule:"daily", autoUpdateCron:"0 3 * * *", repullImages:true}')
+    set -l resp (curl -sf -X POST "{{API}}/api/git/stacks" -H 'Content-Type: application/json' -d "$payload" 2>/dev/null)
+    or begin; echo "{{FAIL}} register {{name}}"; exit 1; end
+    echo "{{OK}} {{name}} registered (id: "(echo $resp | jq -r '.id')")"
+
+# List all git stacks and their status
+list:
+    #!/usr/bin/env fish
+    echo "Credentials:"
+    curl -sf "{{API}}/api/git/credentials" 2>/dev/null | jq -r '.[] | "  [\(.id)] \(.name) (\(.authType))"' 2>/dev/null; or echo "  (none)"
+    echo ""; echo "Repositories:"
+    curl -sf "{{API}}/api/git/repositories" 2>/dev/null | jq -r '.[] | "  [\(.id)] \(.name) -> \(.url) (\(.branch)) [\(.syncStatus // "?")]"' 2>/dev/null; or echo "  (none)"
+    echo ""; echo "Stacks:"
+    curl -sf "{{API}}/api/git/stacks" 2>/dev/null | jq -r '.[] | "  [\(.id)] \(.stackName | . + " " * (20 - length)) [\(.syncStatus // "?")]"' 2>/dev/null; or echo "  (none)"
+
+# Show details for a specific git stack
+info name:
+    #!/usr/bin/env fish
+    set -l id (just dockhand _stack-id "{{name}}")
+    test -z "$id"; and begin; echo "{{FAIL}} Stack '{{name}}' not found"; exit 1; end
+    curl -sf "{{API}}/api/git/stacks/$id" | jq -r '"Stack:       \(.stackName)\nID:          \(.id)\nRepo ID:     \(.repositoryId)\nCompose:     \(.composePath)\nSync status: \(.syncStatus // "?")\nSync error:  \(.syncError // "(none)")\nLast sync:   \(.lastSync // "never")\nLast commit: \(.lastCommit // "(none)")\nAuto update: \(.autoUpdate)"'
+    echo ""; echo "Env vars:"
+    curl -sf "{{API}}/api/stacks/{{name}}/env" 2>/dev/null | jq -r '.variables[]? | "  \(.key)=" + (if .isSecret then (.value[:3] + "***") else (.value // "") end)' 2>/dev/null; or echo "  (none)"
+
+# Show env vars for a stack
+env stack:
+    #!/usr/bin/env fish
+    echo "Stack env vars:"
+    curl -sf "{{API}}/api/stacks/{{stack}}/env" 2>/dev/null | jq -r '.variables[]? | "  \(.key)=" + (if .isSecret then (.value[:3] + "***") else (.value // "") end)' 2>/dev/null; or echo "  (none)"
+    echo ""; echo ".env file:"
+    curl -sf "{{API}}/api/stacks/{{stack}}/env/raw" 2>/dev/null | jq -r '.content // "(empty)"' 2>/dev/null | sed 's/^/  /'; or echo "  (not available)"
+
+# Show full unmasked env vars
+env-raw stack:
+    curl -sf "{{API}}/api/stacks/{{stack}}/env" 2>/dev/null | jq -r '.variables[]? | "\(.key)=\(.value)"' 2>/dev/null; or echo "(none)"
+
+# Set an env var on a stack (visible)
+set-env key value stack:
+    #!/usr/bin/env fish
+    set -l existing (curl -sf "{{API}}/api/stacks/{{stack}}/env" 2>/dev/null; or echo '{"variables":[]}')
+    set -l payload (echo $existing | jq --arg k "{{key}}" --arg v "{{value}}" '{variables: ([.variables[]? | select(.key != $k)] + [{key:$k, value:$v, isSecret:false}])}')
+    curl -sf -X PUT "{{API}}/api/stacks/{{stack}}/env" -H 'Content-Type: application/json' -d "$payload" >/dev/null
+    and echo "{{OK}} {{stack}}: {{key}} set"; or echo "{{FAIL}} {{stack}}: {{key}} failed"
+
+# Set a secret env var on a stack (masked)
+set-secret key value stack:
+    #!/usr/bin/env fish
+    set -l existing (curl -sf "{{API}}/api/stacks/{{stack}}/env" 2>/dev/null; or echo '{"variables":[]}')
+    set -l payload (echo $existing | jq --arg k "{{key}}" --arg v "{{value}}" '{variables: ([.variables[]? | select(.key != $k)] + [{key:$k, value:$v, isSecret:true}])}')
+    curl -sf -X PUT "{{API}}/api/stacks/{{stack}}/env" -H 'Content-Type: application/json' -d "$payload" >/dev/null
+    and echo "{{OK}} {{stack}}: {{key}} set (secret)"; or echo "{{FAIL}} {{stack}}: {{key}} failed"
+
+# Set secrets from a KEY=VALUE file (supports SOPS-encrypted files)
+[no-cd]
+set-secrets-from file stack:
+    #!/usr/bin/env fish
+    set -l payload (sops -d --output-type dotenv {{file}} | jq -Rn '[inputs | select(length > 0 and (startswith("#") | not) and contains("=")) | capture("^(?<key>[^=]+)=(?<value>.*)$") | select(.value != "") | {key, value, isSecret: true}]')
+    curl -sf -X PUT "{{API}}/api/stacks/{{stack}}/env" -H 'Content-Type: application/json' -d (echo "$payload" | jq -c '{variables: .}') >/dev/null 2>&1
+    and echo "{{OK}} "(echo "$payload" | jq 'length')" secret(s)"; or echo "{{FAIL}} load failed"
+
+# Sync + deploy a stack (auto-loads .env.secrets if found)
+[no-cd]
+sync name force="false":
+    #!/usr/bin/env fish
+    set -l id (just dockhand _stack-id "{{name}}" 2>/dev/null)
+    if test -z "$id"
+        curl -sf "{{API}}/api/health" >/dev/null 2>&1; or begin; echo "{{FAIL}} Dockhand not reachable at {{API}}"; exit 1; end
+        echo "{{FAIL}} Stack '{{name}}' not found — register with: just dockhand register {{name}}"
+        exit 1
+    end
+
+    ## SECRETS
+    set -l sf "{{STACKS_DIR}}/{{name}}/.secrets.env"
+    test -f "$sf"; and begin; printf "{{name}}: secrets ... "; just dockhand set-secrets-from "$sf" "{{name}}" 2>/dev/null | tail -1; end
+
+    ## SYNC
+    printf "{{name}}: sync ... "
+    curl -sf -X POST "{{API}}/api/git/stacks/$id/sync" >/dev/null 2>&1; or begin; echo "{{FAIL}}"; exit 1; end
+    echo "{{OK}}"
+
+    ## DEPLOY
+    printf "{{name}}: deploy ... "
+    set -l payload '{}'
+    test "{{force}}" = "true"; and set payload '{"forceRecreate":true,"repullImages":true}'
+    set -l resp (curl -s -X POST "{{API}}/api/git/stacks/$id/deploy" -H 'Content-Type: application/json' -d "$payload" 2>&1)
+    set -l err (echo $resp | jq -r '.error // empty' 2>/dev/null)
+    if test -n "$err"; echo "{{FAIL}}"; echo "  $err"; exit 1; end
+    echo "{{OK}}"
+
+    ## RESULT CHECK
+    if test -n (echo $resp | jq -r '.jobId // empty' 2>/dev/null)
+        sleep 3
+        set -l deploy_err (curl -sf "{{API}}/api/git/stacks/$id" 2>/dev/null | jq -r '.syncError // empty')
+        test -n "$deploy_err"; and echo "  {{WARN}} $deploy_err"
+    end
+    true
+
+# Sync + deploy all git stacks (auto-loads .env.secrets per stack)
+sync-all:
+    #!/usr/bin/env fish
+    just dockhand health; or exit 1
+    set -l stacks (curl -sf "{{API}}/api/git/stacks"); or begin; echo "{{FAIL}} list stacks"; exit 1; end
+    for row in (echo $stacks | jq -r '.[] | "\(.stackName)"')
+        just dockhand sync "$row" 2>&1 | sed 's/^/  /'
+    end
+
+# Bootstrap Dockhand: add git repository and register all stacks
+# Add credentials first via the UI, then get the ID with: just dockhand list
+# Usage: just dockhand bootstrap <repo-url> [credential-id]
+bootstrap url cred_id="":
+    #!/usr/bin/env fish
+    just dockhand health; or exit 1
+
+    ## CHECK NOT ALREADY BOOTSTRAPPED
+    set -l existing (curl -sf "{{API}}/api/git/repositories" | jq 'length' 2>/dev/null)
+    if test "$existing" != "0"
+        echo "{{WARN}} Repository already configured — use: just dockhand register-all"
+        curl -sf "{{API}}/api/git/repositories" | jq -r '.[] | "  [\(.id)] \(.name) -> \(.url)"'
+        exit 0
+    end
+
+    ## ADD REPOSITORY
+    set -l payload
+    if test -n "{{cred_id}}"
+        set payload (jq -n --arg u "{{url}}" --argjson c {{cred_id}} '{name:"compose-stacks",url:$u,branch:"main",credentialId:$c}')
+    else
+        set payload (jq -n --arg u "{{url}}" '{name:"compose-stacks",url:$u,branch:"main"}')
+    end
+    set -l resp (curl -sf -X POST "{{API}}/api/git/repositories" -H 'Content-Type: application/json' -d "$payload" 2>/dev/null)
+    or begin; echo "{{FAIL}} add repository — if private, add credentials in the UI first and pass the id: just dockhand bootstrap <url> <cred-id>"; exit 1; end
+    set -l repo_id (echo $resp | jq -r '.id')
+    echo "{{OK}} repository added (id: $repo_id)"
+
+    ## REGISTER ALL STACKS
+    just dockhand register-all $repo_id
+
+    ## INITIAL SYNC + DEPLOY
+    just dockhand sync-all
+
+# Deploy a specific stack by name
+deploy name:
+    #!/usr/bin/env fish
+    set -l id (just dockhand _stack-id "{{name}}" 2>/dev/null)
+    if test -z "$id"
+        curl -sf "{{API}}/api/health" >/dev/null 2>&1; or begin; echo "{{FAIL}} Dockhand not reachable at {{API}}"; exit 1; end
+        set -l n_repos (curl -sf "{{API}}/api/git/repositories" | jq 'length' 2>/dev/null)
+        test "$n_repos" = "0"; and echo "{{WARN}} No repositories configured — run: just dockhand bootstrap <url>"
+        echo "{{FAIL}} Stack '{{name}}' not found — register with: just dockhand register {{name}}"
+        exit 1
+    end
+    set -l sync_state (curl -sf "{{API}}/api/git/stacks/$id" | jq -r '.syncStatus // "unknown"')
+    if test "$sync_state" != "synced"
+        echo "{{WARN}} Stack '{{name}}' sync status: $sync_state -- run: just d sync {{name}}"
+        exit 1
+    end
+    printf "Deploying {{name}} ... "
+    set -l resp (curl -s -X POST "{{API}}/api/git/stacks/$id/deploy" 2>&1)
+    set -l err (echo $resp | jq -r '.error // empty' 2>/dev/null)
+    test -n "$err"; and begin; echo "{{FAIL}} $err"; exit 1; end
+    echo "{{OK}}"
+
+# Deploy all git stacks
+deploy-all:
+    #!/usr/bin/env fish
+    set -l stacks (curl -sf "{{API}}/api/git/stacks"); or begin; echo "{{FAIL}} list stacks"; exit 1; end
+    for row in (echo $stacks | jq -r '.[] | "\(.id) \(.stackName)"')
+        set -l parts (string split ' ' $row)
+        printf "  %s ... " $parts[2]
+        curl -sf -X POST "{{API}}/api/git/stacks/$parts[1]/deploy" >/dev/null 2>&1
+        and echo "{{OK}}"; or echo "{{FAIL}}"
+    end
+
+# Post-restart recovery: re-register all stacks, sync, and deploy
+recover repo_id=REPO_ID:
+    #!/usr/bin/env fish
+    echo "=== Dockhand post-restart recovery ==="
+    echo ""
+
+    # Health check
+    just dockhand health; or exit 1
+    echo ""
+
+    # Re-register all stacks (skips already-registered)
+    echo "--- Re-registering stacks ---"
+    just dockhand register-all {{repo_id}}
+    echo ""
+
+    # Sync + deploy all
+    echo "--- Syncing and deploying ---"
+    just dockhand sync-all
+    echo ""
+    echo "{{OK}} Recovery complete"
+
+# Restart a stack (stop + deploy)
+restart stack:
+    #!/usr/bin/env fish
+    set -l id (just dockhand _stack-id "{{stack}}")
+    test -z "$id"; and begin; echo "{{FAIL}} Stack '{{stack}}' not found"; exit 1; end
+    printf "Restarting {{stack}} ... "
+    curl -sf -X POST "{{API}}/api/git/stacks/$id/stop" >/dev/null 2>&1; or true
+    sleep 2
+    curl -sf -X POST "{{API}}/api/git/stacks/$id/deploy" >/dev/null 2>&1
+    and echo "{{OK}}"; or echo "{{FAIL}}"

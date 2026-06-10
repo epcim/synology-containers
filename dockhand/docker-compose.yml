@@ -1,0 +1,49 @@
+services:
+  dockhand:
+    # renovate: datasource=docker depName=fnsys/dockhand
+    image: fnsys/dockhand:v1.0.24
+    container_name: dockhand
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${DOCKER_DATA}/dockhand/data:/data
+      - dockhand-db:/data/db
+      - dockhand-git-repos:/data/git-repos
+    ports:
+      - "${DOCKHAND_PORT:-3080}:3000"
+    dns:
+      - ${DNS_IP:-172.31.2.1}
+      - 1.1.1.1
+    extra_hosts:
+      - "forgejo.example.familyds.net:172.31.2.12"
+      - "gitea.example.net:172.31.2.50"
+    environment:
+      - TZ=${TZ:-Europe/Prague}
+      - DATA_DIR=/data
+      - HOST_DATA_DIR=${DOCKER_DATA}/dockhand/data
+      #- ENCRYPTION_KEY=
+    networks:
+      - traefik_proxy
+    labels:
+      - "dockhand.ignore=true"
+      - "komodo.ignore=true"
+      - "traefik.enable=true"
+      - "traefik.http.routers.dockhand.rule=Host(`dockhand.${LOCAL_DOMAIN:-example.familyds.net}`)"
+      - "traefik.http.routers.dockhand.entrypoints=web"
+      - "traefik.http.services.dockhand.loadbalancer.server.port=3000"
+      # Homepage
+      - "homepage.group=Infrastructure"
+      - "homepage.name=Dockhand"
+      - "homepage.icon=dockhand"
+      - "homepage.href=https://dockhand.${LOCAL_DOMAIN}"
+      - "homepage.description=Container manager"
+
+volumes:
+  dockhand-db:
+  dockhand-git-repos:
+
+networks:
+  traefik_proxy:
+    external: true
+
+

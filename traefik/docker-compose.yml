@@ -1,0 +1,90 @@
+# env_file with required:false needs Compose V2.24+ (DSM 7.3 has older version)
+# env_file:
+#   - .env.example
+#   - path: .env
+#     required: false
+
+services:
+  traefik:
+    # renovate: datasource=docker depName=traefik
+    image: traefik:v3.2
+    container_name: traefik
+    restart: unless-stopped
+    command:
+      - "--api.dashboard=${TRAEFIK_DASHBOARD_ENABLED:-true}"
+      - "--api.disabledashboardad=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=${TRAEFIK_NETWORK:-traefik_proxy}"
+      - "--entrypoints.web.address=:80"
+      # - "--entrypoints.websecure.address=:443"
+      # - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
+      # - "--certificatesresolvers.letsencrypt.acme.storage=/certs/acme.json"
+      # - "--certificatesresolvers.letsencrypt.acme.dnschallenge=true"
+      # - "--certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare"
+      # - "--certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,8.8.8.8:53"
+      - "--log.level=${TRAEFIK_LOG_LEVEL:-INFO}"
+    ports:
+      - "${TRAEFIK_HTTP_PORT:-9980}:80"
+      # - "${TRAEFIK_HTTPS_PORT:-9943}:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # - ${DOCKER_DATA}/traefik/certs:/certs
+    networks:
+      - traefik_proxy
+      - net_isolated
+      # - net_internet  # Uncomment when a stack uses this network
+      # - net_lan        # Uncomment when a stack uses this network
+    labels:
+      - "dockhand.ignore=true"
+      - "komodo.ignore=true"
+      - "traefik.enable=true"
+      # Dashboard: traefik.LOCAL_DOMAIN / redirects to /dashboard/ (preserves scheme/host/port)
+      - "traefik.http.routers.dashboard-root.rule=Host(`traefik.${LOCAL_DOMAIN}`) && Path(`/`)"
+      - "traefik.http.routers.dashboard-root.entrypoints=web"
+      - "traefik.http.routers.dashboard-root.middlewares=redirect-to-traefik-dashboard"
+      - "traefik.http.routers.dashboard-root.service=noop@internal"
+      - "traefik.http.middlewares.redirect-to-traefik-dashboard.redirectregex.regex=^(https?://[^/]+)/?$$"
+      - "traefik.http.middlewares.redirect-to-traefik-dashboard.redirectregex.replacement=$${1}/dashboard/"
+      - "traefik.http.middlewares.redirect-to-traefik-dashboard.redirectregex.permanent=false"
+      # Dashboard: traefik.LOCAL_DOMAIN serves api@internal for /api and /dashboard/ paths
+      - "traefik.http.routers.dashboard.rule=Host(`traefik.${LOCAL_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/dashboard`))"
+      - "traefik.http.routers.dashboard.entrypoints=web"
+      - "traefik.http.routers.dashboard.service=api@internal"
+      # - "traefik.http.routers.dashboard.tls=true"
+      # - "traefik.http.routers.dashboard.tls.certresolver=letsencrypt"
+      # - "traefik.http.routers.dashboard.tls.domains[0].main=example.familyds.net"
+      # - "traefik.http.routers.dashboard.tls.domains[0].sans=*.example.familyds.net"
+      # Dashboard shortcut: traefik-dashboard.LOCAL_DOMAIN auto-redirects / to /dashboard/
+      - "traefik.http.routers.dashboard-redirect.rule=Host(`traefik-dashboard.${LOCAL_DOMAIN}`) && Path(`/`)"
+      - "traefik.http.routers.dashboard-redirect.entrypoints=web"
+      - "traefik.http.routers.dashboard-redirect.middlewares=redirect-to-dashboard"
+      - "traefik.http.routers.dashboard-redirect.service=noop@internal"
+      - "traefik.http.middlewares.redirect-to-dashboard.redirectregex.regex=^(https?://[^/]+)/?$$"
+      - "traefik.http.middlewares.redirect-to-dashboard.redirectregex.replacement=$${1}/dashboard/"
+      - "traefik.http.middlewares.redirect-to-dashboard.redirectregex.permanent=false"
+      # Dashboard shortcut: traefik-dashboard.LOCAL_DOMAIN serves api@internal for /api and /dashboard/ paths
+      - "traefik.http.routers.dashboard-api.rule=Host(`traefik-dashboard.${LOCAL_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/dashboard`))"
+      - "traefik.http.routers.dashboard-api.entrypoints=web"
+      - "traefik.http.routers.dashboard-api.service=api@internal"
+      # Bare domain: example.familyds.net redirects to homepage
+      - "traefik.http.routers.root.rule=Host(`${LOCAL_DOMAIN}`)"
+      - "traefik.http.routers.root.entrypoints=web"
+      - "traefik.http.routers.root.middlewares=redirect-to-homepage"
+      - "traefik.http.routers.root.service=noop@internal"
+      - "traefik.http.middlewares.redirect-to-homepage.redirectregex.regex=^(.*)$$"
+      - "traefik.http.middlewares.redirect-to-homepage.redirectregex.replacement=https://p.example.net"
+      - "traefik.http.middlewares.redirect-to-homepage.redirectregex.permanent=false"
+    environment:
+      - TZ=${TZ:-Europe/Prague}
+      # - CF_DNS_API_TOKEN=${CF_DNS_API_TOKEN}
+
+networks:
+  traefik_proxy:
+    external: true
+  net_isolated:
+    external: true
+  # net_internet:
+  #   external: true
+  # net_lan:
+  #   external: true
