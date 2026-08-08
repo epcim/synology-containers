@@ -122,51 +122,45 @@ This allows Docker inter-container traffic on high ports. Without this rule, Tra
    - `/docker/komodo` - Build & deployment system
    - `/docker/homarr` - Dashboard (or use Homepage from _stacks)
    - `/docker/forgejo` (Optional — git server)
-     *Note: This is only needed if you want a self-hosted Git server for GitOps. If you are using Dockhand's local folder mount workflow (`file:///data/local-stack`), you do not need to deploy Forgejo.*
 
-### 6. Bootstrap Dockhand with Stacks
+### 6. Supplement with Dockhand GitOps (Workstation CLI / CI/CD)
 
-Once Dockhand is running, auto-configure Dockhand to manage
-all `_stacks/` from the git repo.
+Once your base infrastructure (**Traefik + Dockhand**) is running on DSM, your main workstation CLI tool (`just`) is used to supplement GitOps. It acts as a lightweight, highly efficient helper to register and synchronize application stacks directly into Dockhand from your workstation.
 
-This repository uses **two git repos**:
+Your applications and compose configurations reside in your **Separate Stacks Repository** (cloned as `_stacks/`):
 
-| Repo | Contains | Dockhand role |
-|------|----------|---------------|
-| `containers-synology.git` | Infrastructure stacks (traefik, dockhand, forgejo, etc.) | Not managed by Dockhand |
-| `containers-stack.git` | Application stacks (`_stacks/` submodule) | Managed by Dockhand |
+| Repo | Purpose | Deployed By |
+|------|---------|-------------|
+| `containers-synology.git` (This Repo) | Core Infrastructure (Traefik, Dockhand) | Synology ContainerManager (UI) |
+| `containers-stack.git` (`_stacks/`) | Application Catalog (homepage, calibre, beets, etc.) | Dockhand (GitOps Workflow) |
 
-> [!TIP]
-> **Recommended Workflow (Using Forks & Submodules)**:
-> 1. **Fork both repositories** to your own GitHub, Forgejo, or Git server so you can commit your customized domain rules, secrets, and stacks.
-> 2. **Choose your `_stacks/` folder linking style**:
->    * **Option A: Tracked Git Submodule (Recommended)**: Comment out `_stacks` from your `.gitignore` and add your fork as a submodule:
->      `git submodule add <your-fork-url> _stacks`. This keeps your infrastructure and application stacks version-controlled together.
->    * **Option B: Unlinked Local Folder (Simpler)**: Just clone your fork directly: `git clone <your-fork-url> _stacks`. The root `.gitignore` already ignores `_stacks/` by default so your main repo stays clean without any explicit submodule linking! Both ways are 100% supported.
+---
 
-```bash
-# One command: creates credential, repo, and registers all stacks
-just dockhand bootstrap https://github.com/epcim/containers-stacks.git
-git clone https://github.com/epcim/containers-stacks.git _stacks
+### Step-by-Step Supplementation:
 
-# With authentication (private repo)
-just dockhand bootstrap <uri> main password admin <token>
+1. **Clone your Stacks repository** into the `_stacks/` directory:
+   ```bash
+   git clone https://github.com/epcim/containers-stacks.git _stacks
+   ```
 
-# Then deploy everything
-just dockhand excalidraw
-just dockhand deploy-all
-```
+2. **Bootstrap your repository in Dockhand** (run once to connect Dockhand to your remote Stacks Git repository):
+   ```bash
+   # If public:
+   just dockhand _bootstrap https://github.com/epcim/containers-stacks.git
+   
+   # If private (with token):
+   just dockhand _bootstrap https://github.com/epcim/containers-stacks.git main password your-username <token>
+   ```
 
-Or step by step:
-
-```bash
-just dockhand health                    # Verify API reachable
-just dockhand add-cred forgejo none     # Create git credential (public repo)
-just dockhand add-repo containers-stack https://forgejo.example.familyds.net/org/containers-stack.git
-just dockhand add-stacks <repo-id>      # Scan _stacks/ and register all
-just dockhand sync-all                  # Pull latest from git
-just dockhand deploy-all                # Deploy all stacks
-```
+3. **Register and Sync your Apps**:
+   To register a stack and deploy it with its secrets, run:
+   ```bash
+   # Register the stack (one-time)
+   just dockhand register homepage
+   
+   # Sync & deploy (automatically uploads local workstation .env and .secrets.env on the fly!)
+   just dockhand sync homepage
+   ```
 
 ## Structure
 
@@ -282,75 +276,46 @@ just forgejo backup             # Backup data to tarball
 just forgejo restore <file>     # Restore from backup tarball
 ```
 
-### Dockhand Commands
+### Dockhand CLI Operations
+
+Day-to-day stack deployments are extremely simple. You only need two commands:
 
 ```bash
-# Bootstrap (one-shot setup: registries + credential + repo + all stacks)
-just dockhand bootstrap <stacks-repo-url>               # Public repo, no auth
-just dockhand bootstrap <stacks-repo-url> main password admin <token>  # Private
+# 1. Register a new stack from your catalog (auto-detects repository)
+just dockhand register <appname>
 
-# Container registries (for image scanning/updates - run early)
-just dockhand add-registry ghcr https://ghcr.io         # Public, no auth
-just dockhand add-registry private https://reg.example.com user pass  # With auth
-
-# Credential + repo management
-just dockhand health                                    # Check API reachable
-just dockhand add-cred forgejo none                     # Public access credential
-just dockhand add-cred forgejo password admin <token>   # Authenticated credential
-just dockhand add-repo <name> <url> [branch] [cred-id]  # Add git repository
-
-# Stack management
-just dockhand list              # Show credentials, repos, stacks
-just dockhand add-stacks <id>   # Scan _stacks/ and register to repo <id>
-just dockhand sync-all          # Pull latest from git for all stacks
-just dockhand deploy navidrome  # Deploy a single stack
-just dockhand deploy-all        # Deploy all stacks
-
-# Secrets (configured per-stack, not committed to git)
-just dockhand set-secret joplin POSTGRES_PASSWORD "s3cret"
-just dockhand load-secrets homepage /path/to/secrets.env
+# 2. Sync, push environment variables/secrets, and deploy!
+just dockhand sync <appname>
 ```
 
-The Dockhand API URL defaults to `http://localhost:3080`. Override with:
+#### Environment & Secrets (Dynamic Injection)
+When you run `just dockhand sync <appname>`, the CLI automatically:
+- Decrypts and uploads **`.secrets.env`** (if encrypted via SOPS) as secure masked parameters.
+- Parses and uploads **`.env`** variables as visible parameters.
+- Triggers Dockhand to fetch from Git and launch the container on the NAS!
 
-```bash
-DOCKHAND_API=http://nas:3080 just dockhand health
-```
+---
 
 ### Secrets Management (Infrastructure Stacks)
 
+For core stacks managed directly via DSM ContainerManager:
 ```bash
 just secrets-decrypt                            # Decrypt all .secrets.env
 just secrets-encrypt                            # Encrypt all .env.secrets
 just secrets-edit traefik/.secrets.env          # Edit encrypted file in place
 ```
 
-### Changing Shared Config (LOCAL_DOMAIN, TZ, etc.)
-
-1. **Locally on Workstation**: Edit `config.env` inside your mount.
-2. **Locally on Workstation**: Run `just sync-env` to propagate changes to all `.env` files.
-3. **On Remote NAS (SSH)**: Force-recreate affected stacks in ContainerManager to apply the updated environment variables.
-
-**Locally on your workstation inside `/Volumes/docker`:**
-```bash
-vim config.env
-just sync-env
-```
-
-**On the remote NAS (via SSH):**
-```bash
-cd /volume1/docker
-docker compose -f traefik/docker-compose.yml up -d --force-recreate
-```
+---
 
 ### Typical Day-2 Workflow
 
-```bash
-# Add a new stack to containers-stack repo, push to Forgejo, then:
-just dockhand sync-all          # Pull latest from git
-just dockhand add-stacks <id>   # Register any new stacks (pass repo ID)
-just dockhand deploy myapp      # Deploy the new stack
-```
+Whenever you want to add or modify an application:
+1. Edit your compose files or environment files inside your `_stacks/` folder.
+2. Push your changes to your Git repository.
+3. Sync and update the app instantly from your workstation terminal:
+   ```bash
+   just dockhand sync myapp
+   ```
 
 ## Network Architecture
 
