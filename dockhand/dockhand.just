@@ -37,12 +37,12 @@ SKIP := `printf '\033[36m⏭\033[0m'`
 _stack-id name:
     @{{CURL}} -sf "{{API}}/api/git/stacks" | jq -r --arg n "{{name}}" '[.[] | select(.stackName==$n)][0].id // empty'
 
-# Check Dockhand health
-health:
+# [private] Check Dockhand health
+_health:
     set -l resp ({{CURL}} -sf "{{API}}/api/health"); or begin; echo "{{FAIL}} Dockhand not reachable at {{API}}"; exit 1; end; echo "{{OK}} $resp"
 
-# Register ALL stacks from _stacks/ (use `register <name>` for a single stack)
-register-all repo_id="":
+# [private] Register ALL stacks from _stacks/ (use `register <name>` for a single stack)
+_register-all repo_id="":
     #!/usr/bin/env fish
     echo "Scanning {{STACKS_DIR}} for stacks..."
     for dir in {{STACKS_DIR}}/*/
@@ -87,8 +87,8 @@ register name repo_id="":
     or begin; echo "{{FAIL}} register {{name}}"; exit 1; end
     echo "{{OK}} {{name}} registered (id: "(echo $resp | jq -r '.id')")"
 
-# List all git stacks and their status
-list:
+# [private] List all git stacks and their status
+_list:
     #!/usr/bin/env fish
     echo "Registries:"
     {{CURL}} -sf "{{API}}/api/registries" 2>/dev/null | jq -r '.[] | "  [\(.id)] \(.name) (\(.url))"' 2>/dev/null; or echo "  (none)"
@@ -99,8 +99,8 @@ list:
     echo ""; echo "Stacks:"
     {{CURL}} -sf "{{API}}/api/git/stacks" 2>/dev/null | jq -r '.[] | "  [\(.id)] \(.stackName | . + " " * (20 - length)) [\(.syncStatus // "?")]"' 2>/dev/null; or echo "  (none)"
 
-# Show details for a specific git stack
-info name:
+# [private] Show details for a specific git stack
+_info name:
     #!/usr/bin/env fish
     set -l id (just dockhand _stack-id "{{name}}")
     test -z "$id"; and begin; echo "{{FAIL}} Stack '{{name}}' not found"; exit 1; end
@@ -108,45 +108,45 @@ info name:
     echo ""; echo "Env vars:"
     {{CURL}} -sf "{{API}}/api/stacks/{{name}}/env" 2>/dev/null | jq -r '.variables[]? | "  \(.key)=" + (if .isSecret then (.value[:3] + "***") else (.value // "") end)' 2>/dev/null; or echo "  (none)"
 
-# Show env vars for a stack
-env stack:
+# [private] Show env vars for a stack
+_env stack:
     #!/usr/bin/env fish
     echo "Stack env vars:"
     {{CURL}} -sf "{{API}}/api/stacks/{{stack}}/env" 2>/dev/null | jq -r '.variables[]? | "  \(.key)=" + (if .isSecret then (.value[:3] + "***") else (.value // "") end)' 2>/dev/null; or echo "  (none)"
     echo ""; echo ".env file:"
     {{CURL}} -sf "{{API}}/api/stacks/{{stack}}/env/raw" 2>/dev/null | jq -r '.content // "(empty)"' 2>/dev/null | sed 's/^/  /'; or echo "  (not available)"
 
-# Show full unmasked env vars
-env-raw stack:
+# [private] Show full unmasked env vars
+_env-raw stack:
     {{CURL}} -sf "{{API}}/api/stacks/{{stack}}/env" 2>/dev/null | jq -r '.variables[]? | "\(.key)=\(.value)"' 2>/dev/null; or echo "(none)"
 
-# Set an env var on a stack (visible)
-set-env key value stack:
+# [private] Set an env var on a stack (visible)
+_set-env key value stack:
     #!/usr/bin/env fish
     set -l existing ({{CURL}} -sf "{{API}}/api/stacks/{{stack}}/env" 2>/dev/null; or echo '{"variables":[]}')
     set -l payload (echo $existing | jq --arg k "{{key}}" --arg v "{{value}}" '{variables: ([.variables[]? | select(.key != $k)] + [{key:$k, value:$v, isSecret:false}])}')
     {{CURL}} -sf -X PUT "{{API}}/api/stacks/{{stack}}/env" -H 'Content-Type: application/json' -d "$payload" >/dev/null
     and echo "{{OK}} {{stack}}: {{key}} set"; or echo "{{FAIL}} {{stack}}: {{key}} failed"
 
-# Set a secret env var on a stack (masked)
-set-secret key value stack:
+# [private] Set a secret env var on a stack (masked)
+_set-secret key value stack:
     #!/usr/bin/env fish
     set -l existing ({{CURL}} -sf "{{API}}/api/stacks/{{stack}}/env" 2>/dev/null; or echo '{"variables":[]}')
     set -l payload (echo $existing | jq --arg k "{{key}}" --arg v "{{value}}" '{variables: ([.variables[]? | select(.key != $k)] + [{key:$k, value:$v, isSecret:true}])}')
     {{CURL}} -sf -X PUT "{{API}}/api/stacks/{{stack}}/env" -H 'Content-Type: application/json' -d "$payload" >/dev/null
     and echo "{{OK}} {{stack}}: {{key}} set (secret)"; or echo "{{FAIL}} {{stack}}: {{key}} failed"
 
-# Set secrets from a KEY=VALUE file (supports SOPS-encrypted files)
+# [private] Set secrets from a KEY=VALUE file (supports SOPS-encrypted files)
 [no-cd]
-set-secrets-from file stack:
+_set-secrets-from file stack:
     #!/usr/bin/env fish
     set -l payload (sops -d --output-type dotenv {{file}} | jq -Rn '[inputs | select(length > 0 and (startswith("#") | not) and contains("=")) | capture("^(?<key>[^=]+)=(?<value>.*)$") | select(.value != "") | {key, value, isSecret: true}]')
     {{CURL}} -sf -X PUT "{{API}}/api/stacks/{{stack}}/env" -H 'Content-Type: application/json' -d (echo "$payload" | jq -c '{variables: .}') >/dev/null 2>&1
     and echo "{{OK}} "(echo "$payload" | jq 'length')" secret(s)"; or echo "{{FAIL}} load failed"
 
-# Load normal visible env vars from a KEY=VALUE file (e.g. .env)
+# [private] Load normal visible env vars from a KEY=VALUE file (e.g. .env)
 [no-cd]
-load-env stack file:
+_load-env stack file:
     #!/usr/bin/env fish
     set -l payload (jq -Rn '[inputs | select(length > 0 and (startswith("#") | not) and contains("=")) | capture("^(?<key>[^=]+)=(?<value>.*)$") | select(.value != "") | {key, value, isSecret: false}]' < {{file}} | jq -c .)
     set -l existing ({{CURL}} -sf "{{API}}/api/stacks/{{stack}}/env" 2>/dev/null; or echo '{"variables":[]}')
@@ -169,7 +169,7 @@ sync name force="false":
 
     ## SECRETS
     set -l sf "{{STACKS_DIR}}/{{name}}/.secrets.env"
-    test -f "$sf"; and begin; printf "{{name}}: secrets ... "; just dockhand set-secrets-from "$sf" "{{name}}" 2>/dev/null | tail -1; end
+    test -f "$sf"; and begin; printf "{{name}}: secrets ... "; just dockhand _set-secrets-from "$sf" "{{name}}" 2>/dev/null | tail -1; end
 
     ## ENV VARS (Upload local .env variables to Dockhand API)
     set -l lf "{{STACKS_DIR}}/{{name}}/.env"
@@ -206,26 +206,26 @@ sync name force="false":
     end
     true
 
-# Sync + deploy all git stacks (auto-loads .env.secrets per stack)
-sync-all:
+# [private] Sync + deploy all git stacks (auto-loads .env.secrets per stack)
+_sync-all:
     #!/usr/bin/env fish
-    just dockhand health; or exit 1
+    just dockhand _health; or exit 1
     set -l stacks ({{CURL}} -sf "{{API}}/api/git/stacks"); or begin; echo "{{FAIL}} list stacks"; exit 1; end
     for row in (echo $stacks | jq -r '.[] | "\(.stackName)"')
         just dockhand sync "$row" 2>&1 | sed 's/^/  /'
     end
 
-# Bootstrap Dockhand: add git repository and register all stacks
+# [private] Bootstrap Dockhand: add git repository and register all stacks
 # Add credentials first via the UI, then get the ID with: just dockhand list
-# Usage: just dockhand bootstrap <repo-url> [credential-id]
-bootstrap url cred_id="":
+# Usage: just _bootstrap <repo-url> [credential-id]
+_bootstrap url cred_id="":
     #!/usr/bin/env fish
-    just dockhand health; or exit 1
+    just dockhand _health; or exit 1
 
     ## CHECK NOT ALREADY BOOTSTRAPPED
     set -l existing ({{CURL}} -sf "{{API}}/api/git/repositories" | jq 'length' 2>/dev/null)
     if test "$existing" != "0"
-        echo "{{WARN}} Repository already configured — use: just dockhand register-all"
+        echo "{{WARN}} Repository already configured — use: just dockhand _register-all"
         {{CURL}} -sf "{{API}}/api/git/repositories" | jq -r '.[] | "  [\(.id)] \(.name) -> \(.url)"'
         exit 0
     end
@@ -243,13 +243,13 @@ bootstrap url cred_id="":
     echo "{{OK}} repository added (id: $repo_id)"
 
     ## REGISTER ALL STACKS
-    just dockhand register-all $repo_id
+    just dockhand _register-all $repo_id
 
     ## INITIAL SYNC + DEPLOY
-    just dockhand sync-all
+    just dockhand _sync-all
 
-# Deploy a specific stack by name
-deploy name:
+# [private] Deploy a specific stack by name
+_deploy name:
     #!/usr/bin/env fish
     set -l id (just dockhand _stack-id "{{name}}" 2>/dev/null)
     if test -z "$id"
@@ -261,7 +261,7 @@ deploy name:
     end
     ## SECRETS
     set -l sf "{{STACKS_DIR}}/{{name}}/.secrets.env"
-    test -f "$sf"; and begin; printf "{{name}}: secrets ... "; just dockhand set-secrets-from "$sf" "{{name}}" 2>/dev/null | tail -1; end
+    test -f "$sf"; and begin; printf "{{name}}: secrets ... "; just dockhand _set-secrets-from "$sf" "{{name}}" 2>/dev/null | tail -1; end
 
     ## ENV VARS (Upload local .env variables to Dockhand API)
     set -l lf "{{STACKS_DIR}}/{{name}}/.env"
@@ -282,8 +282,8 @@ deploy name:
     test -n "$err"; and begin; echo "{{FAIL}} $err"; exit 1; end
     echo "{{OK}}"
 
-# Deploy all git stacks
-deploy-all:
+# [private] Deploy all git stacks
+_deploy-all:
     #!/usr/bin/env fish
     set -l stacks ({{CURL}} -sf "{{API}}/api/git/stacks"); or begin; echo "{{FAIL}} list stacks"; exit 1; end
     for row in (echo $stacks | jq -r '.[] | "\(.id) \(.stackName)"')
@@ -293,8 +293,8 @@ deploy-all:
         and echo "{{OK}}"; or echo "{{FAIL}}"
     end
 
-# Post-restart recovery: re-register all stacks, sync, and deploy
-recover repo_id="":
+# [private] Post-restart recovery: re-register all stacks, sync, and deploy
+_recover repo_id="":
     #!/usr/bin/env fish
     echo "=== Dockhand post-restart recovery ==="
     echo ""
@@ -305,7 +305,7 @@ recover repo_id="":
 
     # Re-register all stacks (skips already-registered)
     echo "--- Re-registering stacks ---"
-    just dockhand register-all {{repo_id}}
+    just dockhand _register-all {{repo_id}}
     echo ""
 
     # Sync + deploy all
@@ -314,8 +314,8 @@ recover repo_id="":
     echo ""
     echo "{{OK}} Recovery complete"
 
-# Restart a stack (stop + deploy)
-restart stack:
+# [private] Restart a stack (stop + deploy)
+_restart stack:
     #!/usr/bin/env fish
     set -l id (just dockhand _stack-id "{{stack}}")
     test -z "$id"; and begin; echo "{{FAIL}} Stack '{{stack}}' not found"; exit 1; end
@@ -325,8 +325,8 @@ restart stack:
     {{CURL}} -sf -X POST "{{API}}/api/git/stacks/$id/deploy" >/dev/null 2>&1
     and echo "{{OK}}"; or echo "{{FAIL}}"
 
-# Add a container registry (for image scanning and updates)
-add-registry name url user="" pass="":
+# [private] Add a container registry (for image scanning and updates)
+_add-registry name url user="" pass="":
     #!/usr/bin/env fish
     just dockhand health; or exit 1
     set -l payload
@@ -339,8 +339,8 @@ add-registry name url user="" pass="":
     and echo "{{OK}} registry '{{name}}' added" \
     or begin; echo "{{FAIL}} failed to add registry '{{name}}'"; exit 1; end
 
-# Add a Git credential profile
-add-cred name auth_type="none" user="" pass_token="":
+# [private] Add a Git credential profile
+_add-cred name auth_type="none" user="" pass_token="":
     #!/usr/bin/env fish
     just dockhand health; or exit 1
     set -l payload (jq -n --arg n "{{name}}" --arg t "{{auth_type}}" --arg u "{{user}}" --arg p "{{pass_token}}" '{name:$n, authType:$t, username:$u, password:$p}')
@@ -348,8 +348,8 @@ add-cred name auth_type="none" user="" pass_token="":
     and echo "{{OK}} credential '{{name}}' added" \
     or begin; echo "{{FAIL}} failed to add credential '{{name}}'"; exit 1; end
 
-# Add a Git repository
-add-repo name url branch="main" cred_id="":
+# [private] Add a Git repository
+_add-repo name url branch="main" cred_id="":
     #!/usr/bin/env fish
     just dockhand health; or exit 1
     set -l payload
@@ -362,10 +362,10 @@ add-repo name url branch="main" cred_id="":
     and echo "{{OK}} repository '{{name}}' added" \
     or begin; echo "{{FAIL}} failed to add repository '{{name}}'"; exit 1; end
 
-# Register stacks from _stacks/ (alias for register-all)
-add-stacks repo_id="":
-    just dockhand register-all "{{repo_id}}"
+# [private] Register stacks from _stacks/ (alias for register-all)
+_add-stacks repo_id="":
+    just dockhand _register-all "{{repo_id}}"
 
-# Set secrets from a file (alias for set-secrets-from, ordered to match README)
-load-secrets stack file:
-    just dockhand set-secrets-from {{file}} {{stack}}
+# [private] Set secrets from a file (alias for set-secrets-from, ordered to match README)
+_load-secrets stack file:
+    just dockhand _set-secrets-from {{file}} {{stack}}
