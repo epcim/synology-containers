@@ -215,10 +215,10 @@ _sync-all:
         just dockhand sync "$row" 2>&1 | sed 's/^/  /'
     end
 
-# [private] Bootstrap Dockhand: add git repository and register all stacks
-# Add credentials first via the UI, then get the ID with: just dockhand list
-# Usage: just _bootstrap <repo-url> [credential-id]
-_bootstrap url cred_id="":
+# Bootstrap Dockhand: add git repository and register all stacks
+# Add credentials first via the UI, then get the ID with: just dockhand _list
+# Usage: just dockhand bootstrap <repo-url> [credential-id]
+bootstrap url cred_id="":
     #!/usr/bin/env fish
     just dockhand _health; or exit 1
 

@@ -116,10 +116,10 @@ git clone https://github.com/epcim/containers-stacks.git _stacks
 Bootstrap your applications repository in Dockhand so it knows where to fetch compose files:
    ```bash
    # If public:
-   just dockhand _bootstrap https://github.com/epcim/containers-stacks.git
+   just dockhand bootstrap https://github.com/epcim/containers-stacks.git
    
    # If private (with token):
-   just dockhand _bootstrap https://github.com/epcim/containers-stacks.git main password your-username <token>
+   just dockhand bootstrap https://github.com/epcim/containers-stacks.git main password your-username <token>
    ```
 
 3. **Register and Sync your Apps**:
