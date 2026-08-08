@@ -18,7 +18,7 @@ Thumbs.db
 
 # AGE private keys (NEVER commit)
 keys.txt
-*.age
+*.age*
 *.secret
 *.secrets
 
@@ -40,6 +40,5 @@ keys.txt
 _stacks
 _stacks/*
 
-# temp
-# .secrets.env (committed encrypted secrets)
-
+# git-cross
+.cross
