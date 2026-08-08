@@ -42,3 +42,5 @@ _stacks/*
 
 # git-cross
 .cross
+
+*.example

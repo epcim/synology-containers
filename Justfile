@@ -182,10 +182,14 @@ secrets-encrypt path="":
     if [[ -n "$target" ]]; then
         if [[ -f "$target" ]]; then enc "$target"
         elif [[ -d "$target" ]]; then
-            for f in "$target"/.env.secrets; do [[ -f "$f" ]] && enc "$f"; done
+            for f in "$target"/.env.secrets; do
+                if [[ -f "$f" ]]; then enc "$f"; fi
+            done
         else echo "❌ Not found: $target"; exit 1; fi
     else
-        for f in */.env.secrets _stacks/*/.env.secrets; do [[ -f "$f" ]] && enc "$f"; done
+        for f in */.env.secrets _stacks/*/.env.secrets; do
+            if [[ -f "$f" ]]; then enc "$f"; fi
+        done
     fi
 
 # Decrypt .secrets.env → .env.secrets [file-or-dir]
@@ -205,10 +209,14 @@ secrets-decrypt path="":
     if [[ -n "$target" ]]; then
         if [[ -f "$target" ]]; then dec "$target"
         elif [[ -d "$target" ]]; then
-            for f in "$target"/.secrets.env; do [[ -f "$f" ]] && dec "$f"; done
+            for f in "$target"/.secrets.env; do
+                if [[ -f "$f" ]]; then dec "$f"; fi
+            done
         else echo "❌ Not found: $target"; exit 1; fi
     else
-        for f in */.secrets.env _stacks/*/.secrets.env; do [[ -f "$f" ]] && dec "$f"; done
+        for f in */.secrets.env _stacks/*/.secrets.env; do
+            if [[ -f "$f" ]]; then dec "$f"; fi
+        done
     fi
 
 # Edit encrypted secrets in place
