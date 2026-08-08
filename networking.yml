@@ -1,0 +1,48 @@
+# Network definitions for Synology ContainerManager
+#
+# Run ONCE before deploying any stacks:
+#   docker compose up -d
+#
+# This creates all networks. ContainerManager will display them
+# in Network tab. No services are started.
+#
+# To remove all networks:
+#   docker compose down
+
+services:
+  # Dummy service required by compose (does nothing, exits immediately)
+  network-init:
+    image: busybox:stable
+    container_name: network-init
+    command: ["echo", "Networks created successfully"]
+    restart: "no"
+    networks:
+      - traefik_proxy
+      - net_isolated
+      - net_internet
+      - net_lan
+
+networks:
+  # Traefik routing network - all exposed services must join
+  traefik_proxy:
+    name: traefik_proxy
+    driver: bridge
+
+  # Maximum isolation - no internet, no LAN access
+  # For: vaultwarden, passwords, sensitive apps
+  net_isolated:
+    name: net_isolated
+    driver: bridge
+    internal: true  # Blocks ALL external connectivity
+
+  # Internet access allowed, no LAN access
+  # For: apps needing external APIs (weather, updates, etc.)
+  net_internet:
+    name: net_internet
+    driver: bridge
+
+  # LAN access allowed (masquerade via NAS IP)
+  # For: apps needing NAS shares, local DNS, local services
+  net_lan:
+    name: net_lan
+    driver: bridge
