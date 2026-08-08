@@ -245,7 +245,9 @@ secrets-edit file:
 # =============================================================================
 
 # Registry base URL
-REGISTRY := "forgejo.example.familyds.net/example"
+LOCAL_DOMAIN := env("LOCAL_DOMAIN", "example.familyds.net")
+REGISTRY := env("DOCKER_REGISTRY", "forgejo." + LOCAL_DOMAIN + "/example")
+
 
 # Build, push, and deploy a stack image (full workflow)
 #   just deploy-image _stacks/docusaurus
