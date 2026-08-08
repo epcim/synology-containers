@@ -112,23 +112,21 @@ This allows Docker inter-container traffic on high ports. Without this rule, Tra
 
 1. **Verify networks**: ContainerManager -> Network (should show 4 networks)
 
-2. **Forgejo** (Optional — git server):
-   - Path: `/docker/forgejo`
-   - *Note: This is only needed if you want a self-hosted Git server for GitOps. If you are using Dockhand's local folder mount workflow (`file:///data/local-stack`), you do not need to deploy Forgejo.*
-
-3. **Traefik** (reverse proxy):
+2. **Traefik** (reverse proxy):
    - Path: `/docker/traefik`
 
-4. **Dockhand** (container management UI):
+3. **Dockhand** (container management UI):
    - Path: `/docker/dockhand`
 
-5. **Other infrastructure**:
+4. **Other infrastructure**:
    - `/docker/komodo` - Build & deployment system
    - `/docker/homarr` - Dashboard (or use Homepage from _stacks)
+   - `/docker/forgejo` (Optional — git server)
+     *Note: This is only needed if you want a self-hosted Git server for GitOps. If you are using Dockhand's local folder mount workflow (`file:///data/local-stack`), you do not need to deploy Forgejo.*
 
 ### 6. Bootstrap Dockhand with Stacks
 
-Once Forgejo and Dockhand are running, auto-configure Dockhand to manage
+Once Dockhand is running, auto-configure Dockhand to manage
 all `_stacks/` from the git repo.
 
 This repository uses **two git repos**:

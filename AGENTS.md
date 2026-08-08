@@ -124,11 +124,11 @@ For core infrastructure that must be deployed first:
 
 | Stack | Purpose | Deploy Order |
 |-------|---------|--------------|
-| `forgejo/` | Git server (Optional) | 1st (if self-hosting Git; optional if local `file:///` used in Dockhand) |
-| `traefik/` | Reverse proxy (port 9980) | 1st (or 2nd) |
+| `traefik/` | Reverse proxy (port 9980) | 1st |
 | `dockhand/` | Container management UI | 2nd |
 | `komodo/` | Build & deployment system | 2nd |
 | `vaultwarden/` | Password manager | 3rd |
+| `forgejo/` | Git server (Optional) | 3rd (needed only for self-hosted GitOps; optional if local `file:///` used) |
 
 **Deployment**:
 1. DSM -> ContainerManager -> Project -> Create
