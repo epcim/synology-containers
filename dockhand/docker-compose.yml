@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ${DOCKER_DATA}/dockhand/data:/data
+      - dockhand-data:/data
       - dockhand-db:/data/db
       - dockhand-git-repos:/data/git-repos
     ports:
@@ -20,7 +20,6 @@ services:
     environment:
       - TZ=${TZ:-Europe/Prague}
       - DATA_DIR=/data
-      - HOST_DATA_DIR=${DOCKER_DATA}/dockhand/data
       #- ENCRYPTION_KEY=
     networks:
       - traefik_proxy
@@ -39,11 +38,15 @@ services:
       - "homepage.description=Container manager"
 
 volumes:
+  dockhand-data:
   dockhand-db:
   dockhand-git-repos:
 
 networks:
   traefik_proxy:
     external: true
+
+
+
 
 

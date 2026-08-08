@@ -188,6 +188,7 @@ DSM → Main Menu → **Container Manager**
 
 [ ] 2. Dockhand
     - CM → Project → Create → /docker/dockhand
+    - **Important**: See [dockhand/README.md](../dockhand/README.md) for volume configuration and critical `.encryption_key` migration instructions.
     - Verify: http://dockhand.justworks.familyds.net:9980
 
 [ ] 3. Homarr (optional)
@@ -429,4 +430,34 @@ services:
       - "traefik.http.routers.myapp.middlewares=myapp-auth"
       - "traefik.http.middlewares.myapp-auth.basicauth.users=${DOCKHAND_BASIC_AUTH_USERS}"
 ```
+
+> [!CAUTION]
+> **Synology UI Variable Resolution Limitation**
+>
+> When using variables inside labels (e.g., `${DOCKHAND_BASIC_AUTH_USERS}`), Docker Compose **must** resolve the variable at the exact moment it creates the container.
+>
+> However, the **Synology ContainerManager UI** automatically looks *only* at the standard `.env` file in the project directory when resolving label variables. It **cannot** see variables stored in `.env.secrets` when creating containers via the UI.
+>
+> To resolve this, choose one of the following two deployment methods:
+>
+> #### Approach A: Hardcode the Hash in Labels (Highly Recommended & Simplest)
+> Since bcrypt/MD5 hashes are cryptographically secure, it is standard practice in GitOps to write the hash directly into the `docker-compose.yml` file's labels. This requires no `.env` files or variables and **works perfectly inside the Synology ContainerManager UI**:
+> ```yaml
+>     labels:
+>       # ...
+>       - "traefik.http.routers.myapp.middlewares=myapp-auth"
+>       - "traefik.http.middlewares.myapp-auth.basicauth.users=admin:$$2y$$05$$R9Z957zN5a..."
+> ```
+> *(Remember to double all `$` symbols inside the hash to `$$` for Docker Compose)*
+>
+> #### Approach B: Deploy via SSH Command Line
+> If you want to keep the hash strictly inside `.env.secrets` and use the `${DOCKHAND_BASIC_AUTH_USERS}` variable, you **cannot** use the Synology UI to deploy. You must deploy via SSH so you can pass both environment files explicitly to the compose parser:
+> ```bash
+> ssh admin@<NAS_IP>
+> cd /volume1/docker/myapp
+> 
+> # Deploy passing both environment files
+> docker compose --env-file .env --env-file .env.secrets up -d
+> ```
+
 
