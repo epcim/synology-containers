@@ -368,14 +368,6 @@ Traefik runs internally on port 9980 (HTTP, firewall-blocked externally).
 | Dockhand | https://dockhand.example.familyds.net |
 | Dockhand (direct) | http://172.31.2.12:3080 |
 | Komodo | https://komodo.example.familyds.net |
-| Homepage | https://homepage.example.familyds.net |
-| Emby | https://emby.example.familyds.net |
-| Navidrome | https://navidrome.example.familyds.net |
-| Paperless-ngx | https://paperless.example.familyds.net |
-| Calibre-Web | https://calibre.example.familyds.net |
-| Joplin Server | https://joplin.example.familyds.net |
-| Excalidraw | https://excalidraw.example.familyds.net |
-| Vaultwarden | https://vaultwarden.example.familyds.net |
 
 ## Documentation
 

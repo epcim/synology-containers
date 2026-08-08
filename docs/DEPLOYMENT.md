@@ -59,14 +59,25 @@ After pulling, images appear in ContainerManager → Image and can be used in Pr
 
 ## Deployment Order
 
-**Networks → Infrastructure → Applications:**
+**Config → Networks → Infrastructure → Applications:**
 
+0. **Shared Config** - Set up `config.env` and run `just sync-env` first!
 1. `networking.yml` - Creates Docker networks (run once via SSH)
 2. `traefik/` - Reverse proxy and routing (Synology CM)
 3. `dockhand/` - Container management UI (Synology CM)
 4. `_stacks/*` - Application stacks (via Dockhand)
 
 ## Step-by-Step: Deploy a Compose Stack (Project)
+
+### 0. Configure Shared Environment (config.env)
+
+Before bootstrapping networks or deploying any stacks, you must define and sync your environment settings:
+
+1. **Edit `config.env`**: Open `config.env` at the repository root and update your shared settings (e.g., `LOCAL_DOMAIN`, `NAS_IP`, `PUID`, `PGID`, etc.).
+2. **Sync Environment Variables**: Run `just sync-env` to propagate `config.env` changes into all stacks' `.env` files:
+   ```bash
+   just sync-env
+   ```
 
 ### 1. Bootstrap Networks (SSH - One Time)
 
@@ -165,6 +176,9 @@ DSM → Main Menu → **Container Manager**
 ```
 
 ### Infrastructure (Synology ContainerManager)
+
+> [!IMPORTANT]
+> **Synology SSL / Certificate Prerequisite**: Before bootstrapping Dockhand (Step 5+), you **must** configure your SSL certificates in Synology DSM (`Control Panel` → `Security` → `Certificates`). Assign a valid/trusted certificate (such as a Let's Encrypt wildcard) to your `forgejo.LOCAL_DOMAIN` routing and ensure port `443` is exposed. Since Dockhand runs as a Docker container, it relies on standard HTTPS to pull stacks from your local Forgejo instance; if port `443` is not exposed or the certificate is invalid, bootstrap will fail.
 
 ```
 [ ] 1. Traefik
@@ -367,3 +381,52 @@ docker compose up -d
 1. **Synology CM caches compose config** - Use SSH `docker compose down/up` to reload changes
 2. **Dockhand git clone path resolution** - Relative paths resolve to Dockhand's data dir, not repo location. Use Local Path method instead.
 3. **Homarr requires 64-char hex key** - Generate with `openssl rand -hex 32`
+
+## Securing Stacks with Traefik Basic Auth
+
+You can add an extra layer of protection to your web dashboards (like Dockhand, Komodo, or any application stack) using Traefik's Basic Auth middleware.
+
+### Step 1: Create a Hashed Password
+
+Use `htpasswd` (or an online generator) to create a hashed password. For example, using bcrypt:
+
+```bash
+htpasswd -nB admin
+# Output: admin:$2y$05$R9Z957zN5a... (example)
+```
+
+### Step 2: Configure Secrets
+
+To keep credentials out of Git, store them inside your decrypted `.env.secrets` file:
+
+1. Edit or create `<stack>/.secrets.env` (e.g. `dockhand/.secrets.env`):
+   ```ini
+   # IMPORTANT: Any '$' inside the hash must be escaped as '$$' for Docker Compose
+   DOCKHAND_BASIC_AUTH_USERS="admin:$$2y$$05$$R9Z957zN5a..."
+   ```
+2. Decrypt it to `.env.secrets` using the task runner:
+   ```bash
+   just secrets-decrypt
+   ```
+
+### Step 3: Enable in Docker Compose
+
+Update the stack's compose file to load the `.env.secrets` file and register the Traefik middleware labels:
+
+```yaml
+services:
+  myapp:
+    # ...
+    env_file:
+      - .env.secrets
+    # ...
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.myapp.rule=Host(`myapp.${LOCAL_DOMAIN}`)"
+      - "traefik.http.routers.myapp.entrypoints=web"
+      
+      # Enable Basic Auth Middleware
+      - "traefik.http.routers.myapp.middlewares=myapp-auth"
+      - "traefik.http.middlewares.myapp-auth.basicauth.users=${DOCKHAND_BASIC_AUTH_USERS}"
+```
+
