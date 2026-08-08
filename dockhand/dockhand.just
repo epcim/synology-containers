@@ -126,6 +126,19 @@ set-secrets-from file stack:
     {{CURL}} -sf -X PUT "{{API}}/api/stacks/{{stack}}/env" -H 'Content-Type: application/json' -d (echo "$payload" | jq -c '{variables: .}') >/dev/null 2>&1
     and echo "{{OK}} "(echo "$payload" | jq 'length')" secret(s)"; or echo "{{FAIL}} load failed"
 
+# Load normal visible env vars from a KEY=VALUE file (e.g. .env)
+[no-cd]
+load-env stack file:
+    #!/usr/bin/env fish
+    set -l payload (jq -Rn '[inputs | select(length > 0 and (startswith("#") | not) and contains("=")) | capture("^(?<key>[^=]+)=(?<value>.*)$") | select(.value != "") | {key, value, isSecret: false}]' < {{file}} | jq -c .)
+    set -l existing ({{CURL}} -sf "{{API}}/api/stacks/{{stack}}/env" 2>/dev/null; or echo '{"variables":[]}')
+    set -l merged (echo "$existing" | jq -c --argjson new "$payload" '
+      .variables = ([.variables[]? as $old | ($new[] | select(.key == $old.key)) // $old] + 
+      ($new[] as $n | select(.variables[]? | .key == $n.key | not) | $n))
+    ')
+    {{CURL}} -sf -X PUT "{{API}}/api/stacks/{{stack}}/env" -H 'Content-Type: application/json' -d "$merged" >/dev/null 2>&1
+    and echo "{{OK}} loaded "(echo "$payload" | jq 'length')" env var(s)" || echo "{{FAIL}} load failed"
+
 # Sync + deploy a stack (auto-loads .env.secrets if found)
 [no-cd]
 sync name force="false":
@@ -230,11 +243,24 @@ deploy name:
         echo "{{FAIL}} Stack '{{name}}' not found — register with: just dockhand register {{name}}"
         exit 1
     end
-    set -l sync_state ({{CURL}} -sf "{{API}}/api/git/stacks/$id" | jq -r '.syncStatus // "unknown"')
-    if test "$sync_state" != "synced"
-        echo "{{WARN}} Stack '{{name}}' sync status: $sync_state -- run: just d sync {{name}}"
-        exit 1
+    ## SECRETS
+    set -l sf "{{STACKS_DIR}}/{{name}}/.secrets.env"
+    test -f "$sf"; and begin; printf "{{name}}: secrets ... "; just dockhand set-secrets-from "$sf" "{{name}}" 2>/dev/null | tail -1; end
+
+    ## ENV VARS (Upload local .env variables to Dockhand API)
+    set -l lf "{{STACKS_DIR}}/{{name}}/.env"
+    if test -f "$lf"
+        printf "{{name}}: env ... "
+        set -l new_vars (jq -Rn '[inputs | select(length > 0 and (startswith("#") | not) and contains("=")) | capture("^(?<key>[^=]+)=(?<value>.*)$") | {key, value, isSecret: false}]' < "$lf" | jq -c .)
+        set -l existing ({{CURL}} -sf "{{API}}/api/stacks/{{name}}/env" 2>/dev/null; or echo '{"variables":[]}')
+        set -l payload (echo "$existing" | jq -c --argjson new "$new_vars" '
+          .variables = ([.variables[]? as $old | ($new[] | select(.key == $old.key)) // $old] + 
+          ($new[] as $n | select(.variables[]? | .key == $n.key | not) | $n))
+        ')
+        {{CURL}} -sf -X PUT "{{API}}/api/stacks/{{name}}/env" -H 'Content-Type: application/json' -d "$payload" >/dev/null 2>&1
+        and echo "{{OK}}"; or echo "{{FAIL}}"
     end
+
     printf "Deploying {{name}} ... "
     set -l resp ({{CURL}} -s -X POST "{{API}}/api/git/stacks/$id/deploy" 2>&1)
     set -l err (echo $resp | jq -r '.error // empty' 2>/dev/null)
