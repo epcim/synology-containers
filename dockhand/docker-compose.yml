@@ -30,6 +30,9 @@ services:
       - "traefik.http.routers.dockhand.rule=Host(`dockhand.${LOCAL_DOMAIN:-example.familyds.net}`)"
       - "traefik.http.routers.dockhand.entrypoints=web"
       - "traefik.http.services.dockhand.loadbalancer.server.port=3000"
+      # Basic Auth Middleware (Optional - uncomment to enable)
+      #- "traefik.http.routers.dockhand.middlewares=dockhand-auth"
+      #- "traefik.http.middlewares.dockhand-auth.basicauth.users=${DOCKHAND_BASIC_AUTH_USERS}"
       # Homepage
       - "homepage.group=Infrastructure"
       - "homepage.name=Dockhand"

@@ -122,11 +122,28 @@ sync-env:
         [[ -z "$key" || "$key" =~ ^# ]] && continue
         shared["$key"]="$value"
     done < config.env
-    # Find all directories in root and _stacks
-    for dir in */ _stacks/*/; do
+    # Find all directories in root and _stacks containing .env or .env.example
+    dirs=()
+    for d in */; do
+        [[ -d "$d" ]] || continue
+        [[ "$d" == "synology/" || "$d" == "_stacks/" || "$d" == "node_modules/" || "$d" == "bin/" || "$d" == "_export/" ]] && continue
+        if [[ -f "${d}.env" || -f "${d}.env.example" ]]; then
+            dirs+=("$d")
+        fi
+    done
+
+    if [[ -d "_stacks" ]]; then
+        while IFS= read -r f; do
+            d=$(dirname "$f")"/"
+            # Avoid duplicates
+            if [[ ! " ${dirs[*]} " =~ " ${d} " ]]; then
+                dirs+=("$d")
+            fi
+        done < <(find _stacks -name ".env" -o -name ".env.example" 2>/dev/null)
+    fi
+
+    for dir in "${dirs[@]}"; do
         [[ -d "$dir" ]] || continue
-        # Skip non-stack directories
-        [[ "$dir" == "synology/" || "$dir" == "_stacks/" || "$dir" == "node_modules/" || "$dir" == "bin/" || "$dir" == "_export/" ]] && continue
         
         env_file="${dir}.env"
         example_file="${dir}.env.example"
@@ -251,6 +268,19 @@ build-image path tag="latest" platform="linux/amd64":
     set -euo pipefail
     [[ ! -f "{{path}}/Dockerfile" ]] && { echo "❌ No Dockerfile in {{path}}"; exit 1; }
     name=$(basename "{{path}}")
+    
+    # Ensure Docusaurus pre-requisite files exist to prevent build failures
+    if [[ "${name}" == "docusaurus" ]]; then
+        if [[ ! -f "{{path}}/repos.json" ]]; then
+            echo "  🆕 Initializing empty {{path}}/repos.json..."
+            echo "[]" > "{{path}}/repos.json"
+        fi
+        if [[ ! -f "{{path}}/exclude.txt" ]]; then
+            echo "  🆕 Initializing empty {{path}}/exclude.txt..."
+            touch "{{path}}/exclude.txt"
+        fi
+    fi
+
     image="{{REGISTRY}}/${name}:{{tag}}"
     echo "🔨 Building ${image} ({{platform}})..."
     docker buildx build \

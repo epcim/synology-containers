@@ -216,6 +216,25 @@ See "Adding Stacks to Dockhand" section below.
 [ ] 7. Wiki.js
     - Dockhand → Add Stack → /volume1/docker/_stacks/wikijs
     - Verify: http://wiki.justworks.familyds.net:9980
+
+[ ] 8. Docusaurus
+    - Dockhand → Add Stack → /volume1/docker/_stacks/docusaurus
+    - **External Wiki Bind-Mount**: To map custom wiki/markdown folders on your Synology NAS as the docs source, bind-mount them directly inside the stack's `compose.yaml`.
+    - **Multiple Folders Support**: If you have multiple distinct directories on your NAS (e.g., general notes, network logs, and dev wiki), map each of them to its own sub-folder inside the container's `/app/docs/` directory. Docusaurus will automatically parse and organize them into corresponding categories!
+      ```yaml
+      volumes:
+        # 1. Mount the main docusaurus configuration, src, package.json, etc.
+        - /volume1/docker/_stacks/docusaurus:/app
+        
+        # 2. BIND-MOUNTS: Map separate NAS paths to dedicated sub-folders in docs/
+        - /volume1/other-share/wiki-general:/app/docs/general
+        - /volume1/other-share/wiki-network:/app/docs/network
+        - /volume1/other-share/wiki-dev:/app/docs/dev
+        
+        # 3. Anonymous volume to protect container node_modules
+        - /app/node_modules
+      ```
+    - Verify: http://docs.justworks.familyds.net:9980
 ```
 
 ### Legacy Containers (_export/)
@@ -384,6 +403,17 @@ docker compose up -d
 3. **Homarr requires 64-char hex key** - Generate with `openssl rand -hex 32`
 
 ## Securing Stacks with Traefik Basic Auth
+
+> [!WARNING]
+> **Orchestration Workflow Notice (Deploy First, Secure Second)**:
+> You **must** complete the entire first-time setup—including bootstrapping Dockhand, configuring git credentials, adding repositories, and performing your initial stack deployments—**before enabling any authentication** (either Traefik Basic Auth or Dockhand's native authentication).
+> 
+> If you enable authentication too early, the automated `just dockhand <recipe>` CLI scripts (which interact directly with the Dockhand API to register and sync stacks) will fail with `401 Unauthorized` because they are not yet configured to pass authentication credentials.
+>
+> **Recommended Order**:
+> 1. Deploy Traefik & Dockhand.
+> 2. Run your `just dockhand bootstrap <repo>` and complete initial stack deploys.
+> 3. Once everything is working and verified, enable authentication to lock down the dashboards.
 
 You can add an extra layer of protection to your web dashboards (like Dockhand, Komodo, or any application stack) using Traefik's Basic Auth middleware.
 

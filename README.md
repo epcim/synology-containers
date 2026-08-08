@@ -136,14 +136,24 @@ This repository uses **two git repos**:
 | `containers-synology.git` | Infrastructure stacks (traefik, dockhand, forgejo, etc.) | Not managed by Dockhand |
 | `containers-stack.git` | Application stacks (`_stacks/` submodule) | Managed by Dockhand |
 
+> [!TIP]
+> **Recommended Workflow (Using Forks & Submodules)**:
+> 1. **Fork both repositories** to your own GitHub, Forgejo, or Git server so you can commit your customized domain rules, secrets, and stacks.
+> 2. **Choose your `_stacks/` folder linking style**:
+>    * **Option A: Tracked Git Submodule (Recommended)**: Comment out `_stacks` from your `.gitignore` and add your fork as a submodule:
+>      `git submodule add <your-fork-url> _stacks`. This keeps your infrastructure and application stacks version-controlled together.
+>    * **Option B: Unlinked Local Folder (Simpler)**: Just clone your fork directly: `git clone <your-fork-url> _stacks`. The root `.gitignore` already ignores `_stacks/` by default so your main repo stays clean without any explicit submodule linking! Both ways are 100% supported.
+
 ```bash
 # One command: creates credential, repo, and registers all stacks
-just dockhand bootstrap https://github.com/epcim/containers-stack.git
+just dockhand bootstrap https://github.com/epcim/containers-stacks.git
+git clone https://github.com/epcim/containers-stacks.git _stacks
 
 # With authentication (private repo)
 just dockhand bootstrap <uri> main password admin <token>
 
 # Then deploy everything
+just dockhand excalidraw
 just dockhand deploy-all
 ```
 
@@ -279,15 +289,15 @@ just forgejo restore <file>     # Restore from backup tarball
 just dockhand bootstrap <stacks-repo-url>               # Public repo, no auth
 just dockhand bootstrap <stacks-repo-url> main password admin <token>  # Private
 
+# Container registries (for image scanning/updates - run early)
+just dockhand add-registry ghcr https://ghcr.io         # Public, no auth
+just dockhand add-registry private https://reg.example.com user pass  # With auth
+
 # Credential + repo management
 just dockhand health                                    # Check API reachable
 just dockhand add-cred forgejo none                     # Public access credential
 just dockhand add-cred forgejo password admin <token>   # Authenticated credential
 just dockhand add-repo <name> <url> [branch] [cred-id]  # Add git repository
-
-# Container registries (for image scanning/updates)
-just dockhand add-registry ghcr https://ghcr.io         # Public, no auth
-just dockhand add-registry private https://reg.example.com user pass  # With auth
 
 # Stack management
 just dockhand list              # Show credentials, repos, stacks

@@ -2,6 +2,9 @@
 
 set shell := ["fish", "-c"]
 
+# Secure/Insecure Curl command
+CURL := "curl -k"
+
 # Status prefixes (colored)
 OK   := `printf '\033[32m✓\033[0m'`
 FAIL := `printf '\033[31m✗\033[0m'`
@@ -103,7 +106,7 @@ create-registry-user user="sa-registry" scope="read:package,write:package":
     end
 
     # Create user via admin API
-    set -l resp (curl -sf -X POST "$api/admin/users" \
+    set -l resp ({{CURL}} -sf -X POST "$api/admin/users" \
         -H "Authorization: token $FORGEJO_ADMIN_TOKEN" \
         -H "Content-Type: application/json" \
         -d "{\"username\":\"{{user}}\",\"password\":\"$pw\",\"email\":\"{{user}}@localhost\",\"must_change_password\":false,\"visibility\":\"private\"}" 2>/dev/null)
@@ -112,14 +115,14 @@ create-registry-user user="sa-registry" scope="read:package,write:package":
     end
 
     # Reset password to known value (needed for token creation via basic auth)
-    curl -sf -X PATCH "$api/admin/users/{{user}}" \
+    {{CURL}} -sf -X PATCH "$api/admin/users/{{user}}" \
         -H "Authorization: token $FORGEJO_ADMIN_TOKEN" \
         -H "Content-Type: application/json" \
         -d "{\"password\":\"$pw\",\"must_change_password\":false,\"source_id\":0,\"login_name\":\"{{user}}\"}" >/dev/null 2>&1
 
     # Generate scoped token via basic auth (Forgejo requires basic auth for token creation)
     set -l scopes_json (echo "{{scope}}" | string split "," | while read s; printf '"%s",' $s; end | string trim -r -c ,)
-    set -l resp (curl -sf -X POST "$api/users/{{user}}/tokens" \
+    set -l resp ({{CURL}} -sf -X POST "$api/users/{{user}}/tokens" \
         -u "{{user}}:$pw" \
         -H "Content-Type: application/json" \
         -d "{\"name\":\"auto-"(date +%s)"\", \"scopes\": [$scopes_json]}" 2>/dev/null)
@@ -149,7 +152,7 @@ reset-password user:
     set -l pw (openssl rand -base64 24)
     if set -q FORGEJO_ADMIN_TOKEN; and test -n "$FORGEJO_ADMIN_TOKEN"
         set -l domain (grep '^LOCAL_DOMAIN=' .env | cut -d= -f2)
-        curl -sf -X PATCH "https://forgejo.$domain/api/v1/admin/users/{{user}}" \
+        {{CURL}} -sf -X PATCH "https://forgejo.$domain/api/v1/admin/users/{{user}}" \
             -H "Authorization: token $FORGEJO_ADMIN_TOKEN" \
             -H "Content-Type: application/json" \
             -d "{\"password\":\"$pw\",\"must_change_password\":false}" >/dev/null
