@@ -150,14 +150,17 @@ sync-env:
 #   .env.secrets.enc  — encrypted, committed
 # =============================================================================
 
-# Encrypt .env.secrets → .env.secrets.enc [file-or-dir]
+# Encrypt .env.secrets → .secrets.env [file-or-dir]
 secrets-encrypt path="":
     #!/usr/bin/env bash
     set -euo pipefail
     target="{{path}}"
     enc() {
-        echo -n "  $1 → ${1}.enc ... "
-        sops -e --input-type dotenv --output-type dotenv "$1" > "${1}.enc" 2>/dev/null \
+        local file="$1"
+        local out
+        out="$(dirname "$file")/.secrets.env"
+        echo -n "  $file → $out ... "
+        sops -e --input-type dotenv --output-type dotenv "$file" > "$out" 2>/dev/null \
             && echo "✅" || echo "❌"
     }
     echo "🔐 Encrypting..."
@@ -170,25 +173,27 @@ secrets-encrypt path="":
         for f in */.env.secrets _stacks/*/.env.secrets; do [[ -f "$f" ]] && enc "$f"; done
     fi
 
-# Decrypt .env.secrets.enc → .env.secrets [file-or-dir]
+# Decrypt .secrets.env → .env.secrets [file-or-dir]
 secrets-decrypt path="":
     #!/usr/bin/env bash
     set -euo pipefail
     target="{{path}}"
     dec() {
-        local out="${1%.enc}"
-        echo -n "  $1 → $out ... "
-        sops -d --input-type dotenv --output-type dotenv "$1" > "$out" 2>/dev/null \
+        local file="$1"
+        local out
+        out="$(dirname "$file")/.env.secrets"
+        echo -n "  $file → $out ... "
+        sops -d --input-type dotenv --output-type dotenv "$file" > "$out" 2>/dev/null \
             && echo "✅" || echo "❌"
     }
     echo "🔓 Decrypting..."
     if [[ -n "$target" ]]; then
         if [[ -f "$target" ]]; then dec "$target"
         elif [[ -d "$target" ]]; then
-            for f in "$target"/.env.secrets.enc; do [[ -f "$f" ]] && dec "$f"; done
+            for f in "$target"/.secrets.env; do [[ -f "$f" ]] && dec "$f"; done
         else echo "❌ Not found: $target"; exit 1; fi
     else
-        for f in */.env.secrets.enc _stacks/*/.env.secrets.enc; do [[ -f "$f" ]] && dec "$f"; done
+        for f in */.secrets.env _stacks/*/.secrets.env; do [[ -f "$f" ]] && dec "$f"; done
     fi
 
 # Edit encrypted secrets in place

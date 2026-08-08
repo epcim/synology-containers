@@ -257,11 +257,11 @@ labels:
 
 ### Infrastructure stacks (root level)
 
-Use `.env.secrets` files encrypted with SOPS/AGE:
+Use `.env.secrets` files encrypted as `.secrets.env` with SOPS/AGE:
 
 ```bash
-just secrets-decrypt            # .env.secrets.enc -> .env.secrets
-just secrets-encrypt            # .env.secrets -> .env.secrets.enc
+just secrets-decrypt            # .secrets.env -> .env.secrets
+just secrets-encrypt            # .env.secrets -> .secrets.env
 just secrets-edit <file>        # Edit encrypted file in place
 ```
 

@@ -175,7 +175,7 @@ forgejo/.env        -> FORGEJO_DB_TYPE, FORGEJO_SSH_PORT, ...
 
 ### Secrets
 
-Infrastructure stacks (root level) use `.env.secrets` files encrypted with SOPS/AGE.
+Infrastructure stacks (root level) use `.env.secrets` files encrypted as `.secrets.env` with SOPS/AGE.
 Application stacks (`_stacks/`) have **no secrets committed** -- secrets are configured
 in the Dockhand UI (Config Sets) at deploy time.
 
@@ -253,9 +253,9 @@ DOCKHAND_API=http://nas:3080 just dockhand health
 ### Secrets Management (Infrastructure Stacks)
 
 ```bash
-just secrets-decrypt                            # Decrypt all .env.secrets
+just secrets-decrypt                            # Decrypt all .secrets.env
 just secrets-encrypt                            # Encrypt all .env.secrets
-just secrets-edit traefik/.env.secrets.enc      # Edit encrypted file in place
+just secrets-edit traefik/.secrets.env          # Edit encrypted file in place
 ```
 
 ### Changing Shared Config (LOCAL_DOMAIN, TZ, etc.)

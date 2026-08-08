@@ -41,4 +41,5 @@ _stacks
 _stacks/*
 
 # temp
-.secrets.env
+# .secrets.env (committed encrypted secrets)
+
