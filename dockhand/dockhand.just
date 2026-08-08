@@ -42,29 +42,47 @@ health:
     set -l resp ({{CURL}} -sf "{{API}}/api/health"); or begin; echo "{{FAIL}} Dockhand not reachable at {{API}}"; exit 1; end; echo "{{OK}} $resp"
 
 # Register ALL stacks from _stacks/ (use `register <name>` for a single stack)
-register-all repo_id=REPO_ID:
+register-all repo_id="":
     #!/usr/bin/env fish
     echo "Scanning {{STACKS_DIR}} for stacks..."
     for dir in {{STACKS_DIR}}/*/
         set -l name (basename $dir)
         # Skip if no compose file
         test -f "$dir/compose.yaml"; or test -f "$dir/docker-compose.yml"; or continue
-        just dockhand register $name {{repo_id}}
+        just dockhand register $name "{{repo_id}}"
     end
 
 # Register a stack in Dockhand (one-time, after deleting or adding new stack)
-register name repo_id=REPO_ID:
+register name repo_id="":
     #!/usr/bin/env fish
+    ## AUTO-DETECT REPOSITORY ID
+    set -l target_repo "{{repo_id}}"
+    if test -z "$target_repo" -o "$target_repo" = "REPO_ID"
+        set -l repos ({{CURL}} -sf "{{API}}/api/git/repositories" 2>/dev/null; or echo '[]')
+        set -l count (echo $repos | jq 'length' 2>/dev/null; or echo "0")
+        if test "$count" = "1"
+            set target_repo (echo $repos | jq -r '.[0].id')
+        else if test "$count" -gt "1"
+            echo "{{FAIL}} Multiple repositories found in Dockhand. Please specify repo_id explicitly: just dockhand register {{name}} <repo_id>"
+            echo "Available repositories:"
+            echo $repos | jq -r '.[] | "  [\(.id)] \(.name)"'
+            exit 1
+        else
+            echo "{{FAIL}} No repositories found. Run bootstrap first: just dockhand bootstrap <url>"
+            exit 1
+        end
+    end
+
     ## CHECK IF EXISTS
     set -l existing ({{CURL}} -sf "{{API}}/api/git/stacks" | jq -r --arg n "{{name}}" '[.[] | select(.stackName==$n)][0].id // empty' 2>/dev/null)
     test -n "$existing"; and begin; echo "{{SKIP}} {{name}} already registered (id: $existing)"; exit 0; end
 
     ## DETECT COMPOSE FILE
     set -l compose "{{name}}/compose.yaml"
-    {{CURL}} -sf "{{API}}/api/git/repositories/{{repo_id}}" >/dev/null 2>&1; or begin; echo "{{FAIL}} repo {{repo_id}} not found"; exit 1; end
+    {{CURL}} -sf "{{API}}/api/git/repositories/$target_repo" >/dev/null 2>&1; or begin; echo "{{FAIL}} repo $target_repo not found"; exit 1; end
 
     ## REGISTER
-    set -l payload (jq -n --arg n "{{name}}" --argjson r {{repo_id}} --arg c "$compose" --arg e "{{name}}/.env" '{stackName:$n, repositoryId:$r, composePath:$c, envFilePath:$e, autoUpdate:true, autoUpdateSchedule:"daily", autoUpdateCron:"0 3 * * *", repullImages:true}')
+    set -l payload (jq -n --arg n "{{name}}" --argjson r $target_repo --arg c "$compose" --arg e "{{name}}/.env" '{stackName:$n, repositoryId:$r, composePath:$c, envFilePath:$e, autoUpdate:true, autoUpdateSchedule:"daily", autoUpdateCron:"0 3 * * *", repullImages:true}')
     set -l resp ({{CURL}} -sf -X POST "{{API}}/api/git/stacks" -H 'Content-Type: application/json' -d "$payload" 2>/dev/null)
     or begin; echo "{{FAIL}} register {{name}}"; exit 1; end
     echo "{{OK}} {{name}} registered (id: "(echo $resp | jq -r '.id')")"
@@ -133,8 +151,7 @@ load-env stack file:
     set -l payload (jq -Rn '[inputs | select(length > 0 and (startswith("#") | not) and contains("=")) | capture("^(?<key>[^=]+)=(?<value>.*)$") | select(.value != "") | {key, value, isSecret: false}]' < {{file}} | jq -c .)
     set -l existing ({{CURL}} -sf "{{API}}/api/stacks/{{stack}}/env" 2>/dev/null; or echo '{"variables":[]}')
     set -l merged (echo "$existing" | jq -c --argjson new "$payload" '
-      .variables = ([.variables[]? as $old | ($new[] | select(.key == $old.key)) // $old] + 
-      ($new[] as $n | select(.variables[]? | .key == $n.key | not) | $n))
+      .variables = (((if (.variables | type) == "array" then .variables else [.variables[]?] end) + (if ($new | type) == "array" then $new else [$new] end)) | group_by(.key) | map(last))
     ')
     {{CURL}} -sf -X PUT "{{API}}/api/stacks/{{stack}}/env" -H 'Content-Type: application/json' -d "$merged" >/dev/null 2>&1
     and echo "{{OK}} loaded "(echo "$payload" | jq 'length')" env var(s)" || echo "{{FAIL}} load failed"
@@ -161,8 +178,7 @@ sync name force="false":
         set -l new_vars (jq -Rn '[inputs | select(length > 0 and (startswith("#") | not) and contains("=")) | capture("^(?<key>[^=]+)=(?<value>.*)$") | {key, value, isSecret: false}]' < "$lf" | jq -c .)
         set -l existing ({{CURL}} -sf "{{API}}/api/stacks/{{name}}/env" 2>/dev/null; or echo '{"variables":[]}')
         set -l payload (echo "$existing" | jq -c --argjson new "$new_vars" '
-          .variables = ([.variables[]? as $old | ($new[] | select(.key == $old.key)) // $old] + 
-          ($new[] as $n | select(.variables[]? | .key == $n.key | not) | $n))
+          .variables = (((if (.variables | type) == "array" then .variables else [.variables[]?] end) + (if ($new | type) == "array" then $new else [$new] end)) | group_by(.key) | map(last))
         ')
         {{CURL}} -sf -X PUT "{{API}}/api/stacks/{{name}}/env" -H 'Content-Type: application/json' -d "$payload" >/dev/null 2>&1
         and echo "{{OK}}"; or echo "{{FAIL}}"
@@ -254,8 +270,7 @@ deploy name:
         set -l new_vars (jq -Rn '[inputs | select(length > 0 and (startswith("#") | not) and contains("=")) | capture("^(?<key>[^=]+)=(?<value>.*)$") | {key, value, isSecret: false}]' < "$lf" | jq -c .)
         set -l existing ({{CURL}} -sf "{{API}}/api/stacks/{{name}}/env" 2>/dev/null; or echo '{"variables":[]}')
         set -l payload (echo "$existing" | jq -c --argjson new "$new_vars" '
-          .variables = ([.variables[]? as $old | ($new[] | select(.key == $old.key)) // $old] + 
-          ($new[] as $n | select(.variables[]? | .key == $n.key | not) | $n))
+          .variables = (((if (.variables | type) == "array" then .variables else [.variables[]?] end) + (if ($new | type) == "array" then $new else [$new] end)) | group_by(.key) | map(last))
         ')
         {{CURL}} -sf -X PUT "{{API}}/api/stacks/{{name}}/env" -H 'Content-Type: application/json' -d "$payload" >/dev/null 2>&1
         and echo "{{OK}}"; or echo "{{FAIL}}"
@@ -279,7 +294,7 @@ deploy-all:
     end
 
 # Post-restart recovery: re-register all stacks, sync, and deploy
-recover repo_id=REPO_ID:
+recover repo_id="":
     #!/usr/bin/env fish
     echo "=== Dockhand post-restart recovery ==="
     echo ""
@@ -348,8 +363,8 @@ add-repo name url branch="main" cred_id="":
     or begin; echo "{{FAIL}} failed to add repository '{{name}}'"; exit 1; end
 
 # Register stacks from _stacks/ (alias for register-all)
-add-stacks repo_id=REPO_ID:
-    just dockhand register-all {{repo_id}}
+add-stacks repo_id="":
+    just dockhand register-all "{{repo_id}}"
 
 # Set secrets from a file (alias for set-secrets-from, ordered to match README)
 load-secrets stack file:
