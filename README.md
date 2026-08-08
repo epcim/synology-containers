@@ -5,37 +5,95 @@ Docker container configurations for Synology NAS (DSM 7.3+).
 ## Quick Start
 
 ### 1. Clone to Synology
+This repository is designed around a **Workstation-Mounted SMB Workflow**. You mount the remote NAS `/volume1/docker` folder locally on your workstation, allowing you to edit configurations, sync environments, and manage files using your local tools, while executing system-wide actions on the remote NAS.
+
+### 0. Mount the NAS Folder (Locally on Workstation)
+
+Mount the remote NAS `/volume1/docker` folder directly onto your workstation. This allows you to work with the filesystem directly from your local IDE (e.g. VS Code, Cursor) and run local CLI tools like `just`:
+
+#### On macOS:
+```bash
+# Create the mount point:
+mkdir -p /Volumes/docker
+
+# Mount the remote folder via SMB (replace with your NAS credentials and IP):
+mount_smbfs - //username@192.168.88.200/docker/ /Volumes/docker
+```
+*(On macOS, you can also mount this in Finder by pressing `CMD + K` and typing `smb://192.168.88.200/docker`)*
+
+#### On Linux:
+```bash
+# Install cifs-utils if needed:
+sudo apt install cifs-utils  # Debian/Ubuntu
+sudo dnf install cifs-utils  # RHEL/Fedora/Arch
+
+# Create the mount point:
+sudo mkdir -p /mnt/docker
+
+# Mount the remote folder via SMB (replace with your user and IP):
+sudo mount -t cifs -o username=your-username,uid=$(id -u),gid=$(id -g) //192.168.88.200/docker /mnt/docker
+```
+
+### 1. Clone and Configure (Locally in the Mount)
+
+Once mounted, you can clone and manage the files directly inside the mount directory from your workstation:
+
+```bash
+# Go to mount directory (e.g., /Volumes/docker on macOS or /mnt/docker on Linux)
+cd /Volumes/docker   # or cd /mnt/docker
+
+# Clone your fork of the repository into the mount root:
+git clone https://github.com/epcim/containers-synology.git .
+```
+
+1. Edit the global configuration `config.env` using your workstation IDE or local editor.
+2. Propagate these shared variables to all individual application `.env` files:
+   ```bash
+   # Run LOCALLY on your workstation inside the mounted volume:
+   just sync-env
+   ```
+
+### 2. Pull Images (Optional — On Synology NAS via SSH)
+
+> [!NOTE]
+> This step is strictly optional. Docker Compose and ContainerManager will automatically download any missing images when you deploy your projects.
+>
+> All services should use specific, pinned image versions (avoid `latest`). The versions listed below are **strictly examples**—always consult the individual stack `docker-compose.yml` or `compose.yaml` files for the exact correct image versions to pull.
+
+If you want to pre-cache the required base images, connect to your NAS via SSH:
 
 ```bash
 ssh admin@<NAS_IP>
-cd /volume1
-git clone <repo-url> docker
-cd docker
-```
+cd /volume1/docker
 
-### 2. Pull Images
-
-```bash
 # Docker Hub
 docker pull traefik:v3.2
 docker pull fnsys/dockhand:latest
 docker pull mongo:7
 
-# ghcr.io (login first)
+# ghcr.io (required only if you need CLI authentication)
 echo "YOUR_GITHUB_PAT" | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin
 docker pull ghcr.io/homarr-labs/homarr:v1.48.0
 docker pull ghcr.io/moghtech/komodo-core:latest
 docker pull ghcr.io/moghtech/komodo-periphery:latest
 ```
 
-### 3. Bootstrap & Configure
+> [!TIP]
+> **Avoid terminal logins**: You can configure `ghcr.io` directly in DSM so ContainerManager pulls images automatically without needing SSH credentials:
+> 1. Open **ContainerManager** on DSM.
+> 2. Go to **Registry** ➔ **Settings** ➔ click **Add**.
+> 3. Enter Registry URL `https://ghcr.io` and fill in your GitHub Username and Personal Access Token (PAT).
+
+### 3. Bootstrap Networks (On Synology NAS via SSH)
+
+Bootstrap the required Docker external networks on the remote NAS (runs once):
 
 ```bash
-# Create Docker networks (run ONCE)
-just bootstrap-networks
+ssh admin@<NAS_IP>
+cd /volume1/docker
 
-# Sync shared config (LOCAL_DOMAIN, TZ, etc.) into all stack .env files
-just sync-env
+# Run the networks bootstrap composition:
+docker compose -f networking.yml up -d
 ```
 
 ### 4. Configure DSM Firewall
@@ -54,9 +112,9 @@ This allows Docker inter-container traffic on high ports. Without this rule, Tra
 
 1. **Verify networks**: ContainerManager -> Network (should show 4 networks)
 
-2. **Forgejo first** (git server -- needed before Dockhand can pull stacks):
-   - ContainerManager -> Project -> Create
+2. **Forgejo** (Optional — git server):
    - Path: `/docker/forgejo`
+   - *Note: This is only needed if you want a self-hosted Git server for GitOps. If you are using Dockhand's local folder mount workflow (`file:///data/local-stack`), you do not need to deploy Forgejo.*
 
 3. **Traefik** (reverse proxy):
    - Path: `/docker/traefik`
@@ -77,15 +135,15 @@ This repository uses **two git repos**:
 
 | Repo | Contains | Dockhand role |
 |------|----------|---------------|
-| `synology-containers.git` | Infrastructure stacks (traefik, dockhand, forgejo, etc.) | Not managed by Dockhand |
-| `compose-stacks.git` | Application stacks (`_stacks/` submodule) | Managed by Dockhand |
+| `containers-synology.git` | Infrastructure stacks (traefik, dockhand, forgejo, etc.) | Not managed by Dockhand |
+| `containers-stack.git` | Application stacks (`_stacks/` submodule) | Managed by Dockhand |
 
 ```bash
 # One command: creates credential, repo, and registers all stacks
-just dockhand bootstrap https://forgejo.example.familyds.net/org/compose-stacks.git
+just dockhand bootstrap https://github.com/epcim/containers-stack.git
 
 # With authentication (private repo)
-just dockhand bootstrap https://forgejo.example.familyds.net/org/compose-stacks.git main password admin <token>
+just dockhand bootstrap <uri> main password admin <token>
 
 # Then deploy everything
 just dockhand deploy-all
@@ -96,7 +154,7 @@ Or step by step:
 ```bash
 just dockhand health                    # Verify API reachable
 just dockhand add-cred forgejo none     # Create git credential (public repo)
-just dockhand add-repo compose-stacks https://forgejo.example.familyds.net/org/compose-stacks.git
+just dockhand add-repo containers-stack https://forgejo.example.familyds.net/org/containers-stack.git
 just dockhand add-stacks <repo-id>      # Scan _stacks/ and register all
 just dockhand sync-all                  # Pull latest from git
 just dockhand deploy-all                # Deploy all stacks
@@ -156,9 +214,10 @@ PGID=100
 TRAEFIK_NETWORK=traefik_proxy
 ```
 
-Since Synology ContainerManager only reads `.env` from each stack's own directory, use `just sync-env` to propagate shared variables:
+Since Synology ContainerManager only reads `.env` from each stack's own directory, use `just sync-env` **locally on your workstation** (e.g., inside the `/Volumes/docker` mount) to propagate shared variables:
 
 ```bash
+# Run LOCALLY on your workstation:
 just sync-env       # Updates LOCAL_DOMAIN, TZ, etc. in all .env files
 ```
 
@@ -260,20 +319,26 @@ just secrets-edit traefik/.secrets.env          # Edit encrypted file in place
 
 ### Changing Shared Config (LOCAL_DOMAIN, TZ, etc.)
 
-1. Edit `config.env`
-2. Run `just sync-env`
-3. Restart affected stacks in ContainerManager (force-recreate to refresh labels)
+1. **Locally on Workstation**: Edit `config.env` inside your mount.
+2. **Locally on Workstation**: Run `just sync-env` to propagate changes to all `.env` files.
+3. **On Remote NAS (SSH)**: Force-recreate affected stacks in ContainerManager to apply the updated environment variables.
 
+**Locally on your workstation inside `/Volumes/docker`:**
 ```bash
 vim config.env
 just sync-env
+```
+
+**On the remote NAS (via SSH):**
+```bash
+cd /volume1/docker
 docker compose -f traefik/docker-compose.yml up -d --force-recreate
 ```
 
 ### Typical Day-2 Workflow
 
 ```bash
-# Add a new stack to compose-stacks repo, push to Forgejo, then:
+# Add a new stack to containers-stack repo, push to Forgejo, then:
 just dockhand sync-all          # Pull latest from git
 just dockhand add-stacks <id>   # Register any new stacks (pass repo ID)
 just dockhand deploy myapp      # Deploy the new stack

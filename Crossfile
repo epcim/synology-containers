@@ -1,0 +1,2 @@
+cross use upstream ssh://git@github.com:epcim/containers-synology.git
+cross patch upstream:main:. .

@@ -16,10 +16,10 @@ When deployed, this repo is cloned to `/volume1/docker` on the Synology NAS.
 
 | Repo | Contains | Managed by |
 |------|----------|------------|
-| `synology-containers.git` (this repo) | Infrastructure stacks, Justfile, config, docs | Synology ContainerManager |
-| `compose-stacks.git` (`_stacks/` submodule) | Application stacks | Dockhand via Git |
+| `containers-synology.git` (this repo) | Infrastructure stacks, Justfile, config, docs | Synology ContainerManager |
+| `containers-stack.git` (`_stacks/` submodule) | Application stacks | Dockhand via Git |
 
-Dockhand clones `compose-stacks.git` and deploys stacks from it. Compose paths
+Dockhand clones `containers-stack.git` and deploys stacks from it. Compose paths
 in Dockhand are relative to that repo's root (e.g., `homepage/compose.yaml`).
 
 ## Directory Structure
@@ -78,7 +78,7 @@ in Dockhand are relative to that repo's root (e.g., `homepage/compose.yaml`).
 
 **Key Conventions**:
 - **Root level** (`traefik/`, `dockhand/`, `forgejo/`, etc.) = Synology ContainerManager deployments
-- **`_stacks/`** = Dockhand-managed stacks (separate git repo `compose-stacks.git`)
+- **`_stacks/`** = Dockhand-managed stacks (separate git repo `containers-stack.git`)
 - **`_` prefix** = config/scripts/docs (version controlled)
 - **`*.just` files** = Justfile modules, imported via `mod` in the root Justfile
 
@@ -124,11 +124,11 @@ For core infrastructure that must be deployed first:
 
 | Stack | Purpose | Deploy Order |
 |-------|---------|--------------|
-| `forgejo/` | Git server | 1st (chicken-and-egg: Dockhand needs git) |
-| `traefik/` | Reverse proxy (port 9980) | 2nd |
-| `dockhand/` | Container management UI | 3rd |
-| `komodo/` | Build & deployment system | 3rd |
-| `vaultwarden/` | Password manager | 4th |
+| `forgejo/` | Git server (Optional) | 1st (if self-hosting Git; optional if local `file:///` used in Dockhand) |
+| `traefik/` | Reverse proxy (port 9980) | 1st (or 2nd) |
+| `dockhand/` | Container management UI | 2nd |
+| `komodo/` | Build & deployment system | 2nd |
+| `vaultwarden/` | Password manager | 3rd |
 
 **Deployment**:
 1. DSM -> ContainerManager -> Project -> Create
@@ -141,9 +141,9 @@ For core infrastructure that must be deployed first:
 
 For application stacks managed via Dockhand's GitOps:
 
-**Bootstrap** (one-shot after Forgejo + Dockhand are running):
+**Bootstrap** (one-shot after Dockhand is running):
 ```bash
-just dockhand bootstrap https://forgejo.example.com/org/compose-stacks.git
+just dockhand bootstrap https://forgejo.example.com/org/containers-stack.git
 ```
 
 This creates: git credential -> git repository -> registers all stacks -> syncs.
@@ -175,7 +175,7 @@ just dockhand list                  # Show git credentials, repos, stacks
 | `DNS_IP` | `172.31.2.1` | LAN DNS server (router) for container DNS resolution |
 | `TRAEFIK_NETWORK` | `traefik_proxy` | Name of the external Traefik network |
 
-Propagate to all `.env` files: `just sync-env`
+Propagate to all `.env` files: `just sync-env` (run locally on your workstation, never on remote)
 
 When renaming variables in `config.env`, the old name remains in `.env` files
 as an orphan (`sync-env` only adds/updates, never removes).
@@ -186,7 +186,7 @@ as an orphan (`sync-env` only adds/updates, never removes).
 just validate                   # Validate all compose files
 just validate-stack <name>      # Validate a specific stack
 just validate-env               # Check .env files have required vars
-just sync-env                   # Sync config.env -> all stack .env files
+just sync-env                   # Sync config.env -> all stack .env files (run LOCALLY)
 just bootstrap-networks         # Create Docker networks (run ONCE)
 just gen-services               # Generate SERVICES.md
 ```

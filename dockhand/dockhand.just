@@ -181,9 +181,9 @@ bootstrap url cred_id="":
     ## ADD REPOSITORY
     set -l payload
     if test -n "{{cred_id}}"
-        set payload (jq -n --arg u "{{url}}" --argjson c {{cred_id}} '{name:"compose-stacks",url:$u,branch:"main",credentialId:$c}')
+        set payload (jq -n --arg u "{{url}}" --argjson c {{cred_id}} '{name:"containers-stack",url:$u,branch:"main",credentialId:$c}')
     else
-        set payload (jq -n --arg u "{{url}}" '{name:"compose-stacks",url:$u,branch:"main"}')
+        set payload (jq -n --arg u "{{url}}" '{name:"containers-stack",url:$u,branch:"main"}')
     end
     set -l resp (curl -sf -X POST "{{API}}/api/git/repositories" -H 'Content-Type: application/json' -d "$payload" 2>/dev/null)
     or begin; echo "{{FAIL}} add repository — if private, add credentials in the UI first and pass the id: just dockhand bootstrap <url> <cred-id>"; exit 1; end

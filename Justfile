@@ -8,7 +8,7 @@ set shell := ["bash", "-cu"]
 mod dockhand   "dockhand/dockhand.just"
 mod forgejo    "forgejo/forgejo.just"
 mod synology   "synology/synology.just"
-mod docusaurus "_stacks/docusaurus/docusaurus.just"
+mod? docusaurus "_stacks/docusaurus/docusaurus.just"
 
 # Default: show all commands
 default:
@@ -122,24 +122,39 @@ sync-env:
         [[ -z "$key" || "$key" =~ ^# ]] && continue
         shared["$key"]="$value"
     done < config.env
-    for env_file in */.env _stacks/*/.env; do
-        [[ -f "$env_file" ]] || continue
-        changed=0
-        for key in "${!shared[@]}"; do
-            value="${shared[$key]}"
-            if grep -q "^${key}=" "$env_file" 2>/dev/null; then
-                old=$(grep "^${key}=" "$env_file" | head -1 | cut -d'=' -f2-)
-                if [[ "$old" != "$value" ]]; then
-                    sed -i "s|^${key}=.*|${key}=${value}|" "$env_file"
+    # Find all directories in root and _stacks
+    for dir in */ _stacks/*/; do
+        [[ -d "$dir" ]] || continue
+        # Skip non-stack directories
+        [[ "$dir" == "synology/" || "$dir" == "_stacks/" || "$dir" == "node_modules/" || "$dir" == "bin/" || "$dir" == "_export/" ]] && continue
+        
+        env_file="${dir}.env"
+        example_file="${dir}.env.example"
+        
+        # If .env doesn't exist but .env.example does, initialize it
+        if [[ ! -f "$env_file" && -f "$example_file" ]]; then
+            echo "  🆕 Initializing $env_file from .env.example..."
+            cp "$example_file" "$env_file"
+        fi
+        
+        if [[ -f "$env_file" ]]; then
+            changed=0
+            for key in "${!shared[@]}"; do
+                value="${shared[$key]}"
+                if grep -q "^${key}=" "$env_file" 2>/dev/null; then
+                    old=$(grep "^${key}=" "$env_file" | head -1 | cut -d'=' -f2-)
+                    if [[ "$old" != "$value" ]]; then
+                        sed -i "s|^${key}=.*|${key}=${value}|" "$env_file"
+                        ((changed++)) || true
+                    fi
+                else
+                    echo "${key}=${value}" >> "$env_file"
                     ((changed++)) || true
                 fi
-            else
-                echo "${key}=${value}" >> "$env_file"
-                ((changed++)) || true
-            fi
-        done
-        if [[ $changed -gt 0 ]]; then echo "  ✏️  $env_file ($changed updated)"
-        else echo "  ✅ $env_file"; fi
+            done
+            if [[ $changed -gt 0 ]]; then echo "  ✏️  $env_file ($changed updated)"
+            else echo "  ✅ $env_file"; fi
+        fi
     done
 
 # =============================================================================
