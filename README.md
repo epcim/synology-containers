@@ -2,12 +2,25 @@
 
 Docker container configurations for Synology NAS (DSM 7.3+).
 
-## Quick Start
+---
 
-### 1. Clone to Synology
-This repository is designed around a **Workstation-Mounted SMB Workflow**. You mount the remote NAS `/volume1/docker` folder locally on your workstation, allowing you to edit configurations, sync environments, and manage files using your local tools, while executing system-wide actions on the remote NAS.
+## 🚀 Simplified Workflow Philosophy
 
-### 0. Mount the NAS Folder (Locally on Workstation)
+This repository manages only your **core routing and management infrastructure** (Traefik + Dockhand). All of your individual application stacks (Homepage, Joplin, Calibre, beets, etc.) live in a **completely separate Git repository** containing your Docker Compose configurations.
+
+* **No Redundancy**: You **never** clone or download your applications repository (`_stacks/`) on the remote Synology NAS. 
+* **Pure GitOps**: Dockhand pulls your application configurations directly from your remote Git server (GitHub or Forgejo) to execute them.
+* **Supplement CLI**: Your workstation `just` CLI is used strictly to register new apps and securely upload environment variables/secrets on the fly.
+
+---
+
+## 🛠️ Quick Start Setup
+
+### Phase 1: Core Infrastructure Setup (On Synology NAS)
+
+To get started, you only need to clone this core infrastructure repository onto your NAS and launch Traefik and Dockhand.
+
+#### 1. Mount the NAS Folder (Locally on Workstation)
 
 Mount the remote NAS `/volume1/docker` folder directly onto your workstation. This allows you to work with the filesystem directly from your local IDE (e.g. VS Code, Cursor) and run local CLI tools like `just`:
 
@@ -34,7 +47,7 @@ sudo mkdir -p /mnt/docker
 sudo mount -t cifs -o username=your-username,uid=$(id -u),gid=$(id -g) //192.168.88.200/docker /mnt/docker
 ```
 
-### 1. Clone and Configure (Locally in the Mount)
+#### 2. Clone and Configure (Locally in the Mount)
 
 Once mounted, you can clone and manage the files directly inside the mount directory from your workstation:
 
@@ -53,38 +66,7 @@ git clone https://github.com/epcim/containers-synology.git .
    just sync-env
    ```
 
-### 2. Pull Images (Optional — On Synology NAS via SSH)
-
-> [!NOTE]
-> This step is strictly optional. Docker Compose and ContainerManager will automatically download any missing images when you deploy your projects.
->
-> All services should use specific, pinned image versions (avoid `latest`). The versions listed below are **strictly examples**—always consult the individual stack `docker-compose.yml` or `compose.yaml` files for the exact correct image versions to pull.
-
-If you want to pre-cache the required base images, connect to your NAS via SSH:
-
-```bash
-ssh admin@<NAS_IP>
-cd /volume1/docker
-
-# Docker Hub
-docker pull traefik:v3.2
-docker pull fnsys/dockhand:latest
-docker pull mongo:7
-
-# ghcr.io (required only if you need CLI authentication)
-echo "YOUR_GITHUB_PAT" | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin
-docker pull ghcr.io/homarr-labs/homarr:v1.48.0
-docker pull ghcr.io/moghtech/komodo-core:latest
-docker pull ghcr.io/moghtech/komodo-periphery:latest
-```
-
-> [!TIP]
-> **Avoid terminal logins**: You can configure `ghcr.io` directly in DSM so ContainerManager pulls images automatically without needing SSH credentials:
-> 1. Open **ContainerManager** on DSM.
-> 2. Go to **Registry** ➔ **Settings** ➔ click **Add**.
-> 3. Enter Registry URL `https://ghcr.io` and fill in your GitHub Username and Personal Access Token (PAT).
-
-### 3. Bootstrap Networks (On Synology NAS via SSH)
+#### 3. Bootstrap Networks (On Synology NAS via SSH)
 
 Bootstrap the required Docker external networks on the remote NAS (runs once):
 
@@ -96,54 +78,42 @@ cd /volume1/docker
 docker compose -f networking.yml up -d
 ```
 
-### 4. Configure DSM Firewall
+#### 4. Configure DSM Firewall
 
-Docker containers communicate over internal bridge networks (`172.16.0.0/12`). The Synology DSM firewall blocks this traffic by default, preventing Traefik from routing to containers.
-
-**DSM -> Control Panel -> Security -> Firewall -> Edit Rules**, add this rule **above any deny-all rule**:
+DSM -> Control Panel -> Security -> Firewall -> Edit Rules, add this rule above any deny-all rule:
 
 | Source IP | Ports | Protocol | Action |
 |-----------|-------|----------|--------|
 | `172.16.0.0/255.240.0.0` | 1024-65535 | All | Allow |
 
-This allows Docker inter-container traffic on high ports. Without this rule, Traefik can serve its own dashboard (`api@internal`) but cannot forward requests to any other container.
+#### 5. Deploy Core Infrastructure via Synology ContainerManager
 
-### 5. Deploy Infrastructure via ContainerManager
+Now, open DSM and deploy Traefik and Dockhand directly via the Synology ContainerManager UI:
 
-1. **Verify networks**: ContainerManager -> Network (should show 4 networks)
-
-2. **Traefik** (reverse proxy):
-   - Path: `/docker/traefik`
-
-3. **Dockhand** (container management UI):
-   - Path: `/docker/dockhand`
-
-4. **Other infrastructure**:
-   - `/docker/komodo` - Build & deployment system
-   - `/docker/homarr` - Dashboard (or use Homepage from _stacks)
-   - `/docker/forgejo` (Optional — git server)
-
-### 6. Supplement with Dockhand GitOps (Workstation CLI / CI/CD)
-
-Once your base infrastructure (**Traefik + Dockhand**) is running on DSM, your main workstation CLI tool (`just`) is used to supplement GitOps. It acts as a lightweight, highly efficient helper to register and synchronize application stacks directly into Dockhand from your workstation.
-
-Your applications and compose configurations reside in your **Separate Stacks Repository** (cloned as `_stacks/`):
-
-| Repo | Purpose | Deployed By |
-|------|---------|-------------|
-| `containers-synology.git` (This Repo) | Core Infrastructure (Traefik, Dockhand) | Synology ContainerManager (UI) |
-| `containers-stack.git` (`_stacks/`) | Application Catalog (homepage, calibre, beets, etc.) | Dockhand (GitOps Workflow) |
+1. **Verify Networks**: Go to **ContainerManager -> Network** (you should see the 4 networks created during bootstrapping).
+2. **Launch Traefik** (your reverse proxy):
+   * Create a new project in ContainerManager pointing to `/volume1/docker/traefik`.
+3. **Launch Dockhand** (your GitOps engine):
+   * Create a new project in ContainerManager pointing to `/volume1/docker/dockhand`.
 
 ---
 
-### Step-by-Step Supplementation:
+### Phase 2: Deploy Applications (From Workstation CLI / CI-CD)
 
-1. **Clone your Stacks repository** into the `_stacks/` directory:
-   ```bash
-   git clone https://github.com/epcim/containers-stacks.git _stacks
-   ```
+Now that Dockhand and Traefik are running, you can deploy any application from your separate Stacks catalog using your workstation terminal.
 
-2. **Bootstrap your repository in Dockhand** (run once to connect Dockhand to your remote Stacks Git repository):
+#### 1. Clone your Stacks Catalog (Workstation Only)
+Clone your separate applications repository (`containers-stacks.git`) **only on your workstation** (e.g. inside `_stacks/` folder or as a sibling directory). 
+
+> [!IMPORTANT]
+> **Do not clone this on your Synology NAS!** Dockhand will pull this repository directly from Git. You only keep a local clone on your workstation to edit configurations, `.env` settings, and run the deployment CLI.
+
+```bash
+git clone https://github.com/epcim/containers-stacks.git _stacks
+```
+
+#### 2. Connect Dockhand to your Git Catalog (Run Once)
+Bootstrap your applications repository in Dockhand so it knows where to fetch compose files:
    ```bash
    # If public:
    just dockhand _bootstrap https://github.com/epcim/containers-stacks.git
