@@ -309,61 +309,29 @@ docker compose up -d
 3. Action → Build
 
 **Option 3: Delete and recreate**
-1. Stop and delete the project (data in volumes is preserved)
-2. Create project again with same path
 
-## Adding Stacks to Dockhand
+## Adding Stacks to Dockhand (GitOps Workflow)
 
-Dockhand can manage stacks from `_stacks/` directory. There are two approaches:
+Dockhand manages application stacks purely via GitOps from your remote applications repository (`containers-stacks.git`). 
 
-### Option A: Local Path (Recommended)
+You do **not** clone or place the stacks repository on the remote Synology NAS under `/volume1/docker`. Instead, Dockhand clones the repository into its own internal volume and updates it automatically whenever a deployment or sync is triggered.
 
-Add stacks using local filesystem path. Relative volume paths (`./data`) resolve correctly.
+### Laptop-to-NAS Supplementary GitOps:
 
-1. Open Dockhand UI
-2. Click **Add Stack**
-3. Select **Local Path**
-4. Enter path: `/volume1/docker/_stacks/wikijs`
-5. Deploy
+1. **Bootstrap (Run Once)**: Connects your Dockhand on the NAS to your custom applications Git repository:
+   ```bash
+   just dockhand bootstrap https://github.com/epcim/containers-stacks.git
+   ```
 
-**Pros**: Simple, paths work correctly, data stays in `_stacks/appname/`
-**Cons**: Must create directories manually if they don't exist
+2. **Register (Run Once per App)**: Registers an application stack from your repository catalog in Dockhand:
+   ```bash
+   just dockhand register homepage
+   ```
 
-```bash
-# Create data directories before deploying
-mkdir -p /volume1/docker/_stacks/wikijs/data
-mkdir -p /volume1/docker/_stacks/wikijs/db
-```
-
-### Option B: Git Repository
-
-Add stacks from git repository. Dockhand clones to its data directory.
-
-1. Open Dockhand UI
-2. Click **Add Stack**
-3. Select **Git**
-4. Enter repo URL and path to compose file
-5. Deploy
-
-**Pros**: GitOps workflow, auto-sync on push
-**Cons**: Relative paths resolve to Dockhand's data dir, need `HOST_DATA_DIR` configured
-
-With this approach, `./data` resolves to `/volume1/docker/dockhand/data/stacks/<cluster>/<stack>/data`.
-
-Ensure directories exist:
-```bash
-mkdir -p /volume1/docker/dockhand/data/stacks/Local/wikijs/data
-mkdir -p /volume1/docker/dockhand/data/stacks/Local/wikijs/db
-```
-
-### Path Resolution Summary
-
-| Add Method | `./data` resolves to |
-|------------|---------------------|
-| Local Path `/volume1/docker/_stacks/wikijs` | `/volume1/docker/_stacks/wikijs/data` |
-| Git clone | `/volume1/docker/dockhand/data/stacks/Local/wikijs/data` |
-
-**Recommendation**: Use **Local Path** for simplicity. Data lives alongside compose files in `_stacks/`.
+3. **Sync & Deploy (Daily Operator Command)**: Pulls the latest commits from your Git repository, automatically parses and uploads local `.env` and `.secrets.env` files from your laptop, and launches the container on the NAS:
+   ```bash
+   just dockhand sync homepage
+   ```
 
 ## Updating Stacks
 
@@ -399,8 +367,7 @@ docker compose up -d
 ## Open Issues / Known Limitations
 
 1. **Synology CM caches compose config** - Use SSH `docker compose down/up` to reload changes
-2. **Dockhand git clone path resolution** - Relative paths resolve to Dockhand's data dir, not repo location. Use Local Path method instead.
-3. **Homarr requires 64-char hex key** - Generate with `openssl rand -hex 32`
+2. **Homarr requires 64-char hex key** - Generate with `openssl rand -hex 32`
 
 ## Securing Stacks with Traefik Basic Auth
 
