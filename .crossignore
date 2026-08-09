@@ -10,6 +10,7 @@ docker-compose.override.yml
 test/
 
 # === DOCUSAURUS ENGINE (Protect compiled files & your customized config) ===
+_stacks/docusaurus/compose.yaml
 docusaurus/site/node_modules/
 docusaurus/site/docs/index.mdx
 docusaurus/repos.json
