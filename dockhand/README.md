@@ -67,3 +67,87 @@ docker compose start
 
 ### 4. Verify
 Open the Dockhand UI and check that your stacks, repositories, and credentials are restored and fully accessible.
+
+---
+
+## 📖 User Tutorial: Managing Application Stacks (`_stacks/`)
+
+Dockhand utilizes an elegant, automated GitOps and REST API integration to configure, sync, and deploy your applications. This tutorial covers configuring environment variables, secrets, and daily operations.
+
+### 1. Application-Specific Environment Variables (`.env`) 📝
+
+Each application stack is stored inside the `_stacks/` directory (e.g., `_stacks/docusaurus/`). 
+
+To define environment variables for an application:
+1. **Create/Edit the `.env` file** inside the specific stack's directory:
+   👉 Path: `_stacks/<app-name>/.env` (Example: `_stacks/docusaurus/.env`)
+2. **Define your variables** in standard `KEY=VALUE` format:
+   ```env
+   LOCAL_DOCS_PATH=/volume2/Firma/IT/dokumentace
+   LOCAL_DOCS_PATH_2=/volume2/Firma/IT/dokumentace_2
+   ```
+3. **Deploy changes**: When you run `just d sync <app-name>`, the `just` recipe automatically parses your local `.env` file and uploads the variables directly into Dockhand's database on the Synology NAS.
+
+> [!NOTE]
+> Environment files (`.env`) inside `_stacks/` are ignored by Git. They are safely kept on your workstation and uploaded directly to Dockhand via its API.
+
+---
+
+### 2. Managing Secrets Securely 🔒
+
+Secrets (like passwords or API keys) should **never** be written to plaintext `.env` files. You can set them securely in two ways:
+
+#### Option A: Set individual secrets via CLI
+```bash
+just d set-secret <stack-name> <SECRET_KEY> "secret-value"
+# Example:
+just d set-secret docusaurus DOCKHAND_BASIC_AUTH_USERS "admin:$$2y$$..."
+```
+
+#### Option B: Load an entire secrets file
+1. Create an unencrypted secrets file (e.g., `/tmp/secrets.env`) containing your secrets.
+2. Load them directly via the recipe:
+   ```bash
+   just d load-secrets <stack-name> /path/to/secrets.env
+   ```
+
+---
+
+### 3. Day-to-Day CLI Recipes ⚡
+
+We have created native, public aliases to make managing your stacks simple and standard:
+
+| Command | Action | Description |
+| :--- | :--- | :--- |
+| `just d list` | List Registered | Shows all git credentials, repositories, and active stacks. |
+| `just d status` | Check Status | Lists all registered stacks and their current sync/deployment state. |
+| `just d info <stack>` | Inspect Stack | Prints deep metadata, sync status, and commit details for a stack. |
+| `just d deploy <stack>` | Deploy / Restart | Deploys (or restarts) a stack on the NAS. |
+| `just d deploy-all` | Deploy All | Triggers deployment for all registered stacks simultaneously. |
+| `just d sync-all` | Pull & Deploy All | Syncs latest templates from Git and redeploys everything. |
+| `just d sync <stack> [force]` | Sync & Redeploy | Pulls latest Git templates, uploads `.env` variables, and redeploys the stack. Pass `"true"` to force-recreate. |
+
+---
+
+### 💡 Step-by-Step Example: Docusaurus Wiki
+
+To add and display your Synology-stored IT documentation:
+
+1. **Configure local path**: In `_stacks/docusaurus/.env`, add:
+   ```env
+   LOCAL_DOCS_PATH=/volume2/Firma/IT/dokumentace
+   ```
+2. **Deploy stack**: Run the sync-deploy recipe:
+   ```bash
+   just d sync docusaurus "true"
+   ```
+3. **Verify running**: Verify the container started on your NAS:
+   ```bash
+   docker ps | grep docusaurus
+   ```
+4. **Obsidian Integration**: Download [Obsidian](https://obsidian.md/), click *"Open folder as vault"*, choose `/volume2/Firma/IT/dokumentace`, and start editing markdown files in real-time!
+5. **Load live edits**: Whenever you write or update markdown files inside Obsidian, simply restart the container to compile and push your changes live:
+   ```bash
+   docker restart docusaurus
+   ```
+
