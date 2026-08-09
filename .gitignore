@@ -36,10 +36,11 @@ keys.txt
 # Logs
 *.log
 
-# Stacks - Ignore everything EXCEPT encrypted .secrets.env files!
+# Stacks - Ignore everything EXCEPT encrypted .secrets.env and .env files!
 _stacks/**
 !_stacks/**/
 !_stacks/**/.secrets.env
+!_stacks/**/.env
 _stacks_temp
 
 # git-cross
