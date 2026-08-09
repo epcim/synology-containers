@@ -1,7 +1,21 @@
-.env.secrets
+# === ENVIRONMENT & SECRETS (Never overwrite local credentials) ===
 .env
+.env.secrets
+.env.secrets.2
 *.env*
-!.env.example
 
-
+# === LOCAL OVERRIDES & BACKUPS ===
+compose.yaml.2
+docker-compose.override.yml
 test/
+
+# === DOCUSAURUS ENGINE (Protect compiled files & your customized config) ===
+docusaurus/site/node_modules/
+docusaurus/site/docs/index.mdx
+docusaurus/repos.json
+
+# === HOMEPAGE DASHBOARD (Protect your private services & bookmark configurations) ===
+homepage/config/services.yaml
+homepage/config/bookmarks.yaml
+homepage/config/settings.yaml
+homepage/config/widgets.yaml
