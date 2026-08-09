@@ -200,12 +200,13 @@ sync name force="false":
     if test -f "$lf"
         printf "{{name}}: env ... "
         set -l new_vars (jq -Rn '[inputs | select(length > 0 and (startswith("#") | not) and contains("=")) | capture("^(?<key>[^=]+)=(?<value>.*)$") | {key, value, isSecret: false}]' < "$lf" | jq -c .)
+        set -l count (echo "$new_vars" | jq 'length')
         set -l existing ({{CURL}} -sf "{{API}}/api/stacks/{{name}}/env" 2>/dev/null; or echo '{"variables":[]}')
         set -l payload (echo "$existing" | jq -c --argjson new "$new_vars" '
           .variables = (((if (.variables | type) == "array" then .variables else [.variables[]?] end) + (if ($new | type) == "array" then $new else [$new] end)) | group_by(.key) | map(last))
         ')
         {{CURL}} -sf -X PUT "{{API}}/api/stacks/{{name}}/env" -H 'Content-Type: application/json' -d "$payload" >/dev/null 2>&1
-        and echo "{{OK}}"; or echo "{{FAIL}}"
+        and echo "{{OK}} ($count variables uploaded)"; or echo "{{FAIL}}"
     end
 
     ## SYNC
