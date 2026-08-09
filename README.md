@@ -67,6 +67,24 @@ git clone https://github.com/username/containers-synology.git .
    just sync-env
    ```
 
+#### Prepare Synology Storage Volume permissions (/volumeN/docker)
+
+Before starting containers, you must determine which Storage Volume your Docker shared folder resides on (e.g., `volume1`, `volume2`, or `volume3` on multi-bay models like the DS923+) and stabilize file permissions.
+
+1. **Verify Volume Number**: Log into DSM, open **File Station**, right-click your `docker` folder, and select **Properties**. Take note of the physical path (e.g., `/volume1/docker` or `/volume2/docker`).
+2. **Update `config.env`**: Ensure `DOCKER_DATA=/volumeN/docker` is updated with your correct volume number.
+3. **Stabilize Permissions (Via SSH)**: Run this once on your NAS to prevent container "Permission Denied" errors when reading/writing persistent config directories:
+   ```bash
+   ssh admin@192.168.1.100
+   
+   # Go to your active volume folder (replace volumeN with your actual volume, e.g. volume1):
+   cd /volumeN/docker
+   
+   # Align owner and permissions to your service account (PUID 1031 / PGID 100)
+   sudo chown -R 1031:100 .
+   sudo chmod -R 775 .
+   ```
+
 #### Bootstrap Networks (On Synology NAS via SSH)
 
 Bootstrap the required Docker external networks on the remote NAS (runs once):
