@@ -242,11 +242,11 @@ See "Adding Stacks to Dockhand" section below.
 ```
 [ ] MinIO
     - CM → Container → Settings → Import → minio.syno.json
-    - Verify: http://${NAS_IP}:9001
+    - Verify: `http://${NAS_IP}:9001`
 
 [ ] Beets
     - CM → Container → Settings → Import → beets.syno.json
-    - Verify: http://${NAS_IP}:8337
+    - Verify: `http://${NAS_IP}:8337`
 ```
 
 ## Troubleshooting
