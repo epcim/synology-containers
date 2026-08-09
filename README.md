@@ -20,7 +20,7 @@ This repository manages only your **core routing and management infrastructure**
 
 To get started, you only need to clone this core infrastructure repository onto your NAS and launch Traefik and Dockhand.
 
-#### 1. Mount the NAS Folder (Locally on Workstation)
+#### Mount the NAS Folder (Locally on Workstation)
 
 Mount the remote NAS `/volume1/docker` folder directly onto your workstation. This allows you to work with the filesystem directly from your local IDE (e.g. VS Code, Cursor) and run local CLI tools like `just`:
 
@@ -47,7 +47,7 @@ sudo mkdir -p /mnt/docker
 sudo mount -t cifs -o username=your-username,uid=$(id -u),gid=$(id -g) //192.168.88.200/docker /mnt/docker
 ```
 
-#### 2. Clone and Configure (Locally in the Mount)
+#### Clone and Configure (Locally in the Mount)
 
 Once mounted, you can clone and manage the files directly inside the mount directory from your workstation:
 
@@ -66,7 +66,7 @@ git clone https://github.com/epcim/containers-synology.git .
    just sync-env
    ```
 
-#### 3. Bootstrap Networks (On Synology NAS via SSH)
+#### Bootstrap Networks (On Synology NAS via SSH)
 
 Bootstrap the required Docker external networks on the remote NAS (runs once):
 
@@ -78,7 +78,7 @@ cd /volume1/docker
 docker compose -f networking.yml up -d
 ```
 
-#### 4. Configure DSM Firewall
+#### Configure DSM Firewall
 
 DSM -> Control Panel -> Security -> Firewall -> Edit Rules, add this rule above any deny-all rule:
 
@@ -86,7 +86,7 @@ DSM -> Control Panel -> Security -> Firewall -> Edit Rules, add this rule above 
 |-----------|-------|----------|--------|
 | `172.16.0.0/255.240.0.0` | 1024-65535 | All | Allow |
 
-#### 5. Deploy Core Infrastructure via Synology ContainerManager
+#### Deploy Core Infrastructure via Synology ContainerManager
 
 Now, open DSM and deploy Traefik and Dockhand directly via the Synology ContainerManager UI:
 
@@ -102,7 +102,7 @@ Now, open DSM and deploy Traefik and Dockhand directly via the Synology Containe
 
 Now that Dockhand and Traefik are running, you can deploy any application from your separate Stacks catalog using your workstation terminal.
 
-#### 1. Clone your Stacks Catalog (Workstation Only)
+#### Clone your Stacks Catalog (Workstation Only)
 Clone your separate applications repository (`containers-stacks.git`) **only on your workstation** (e.g. inside `_stacks/` folder or as a sibling directory). 
 
 > [!IMPORTANT]
@@ -112,7 +112,7 @@ Clone your separate applications repository (`containers-stacks.git`) **only on 
 git clone https://github.com/epcim/containers-stacks.git _stacks
 ```
 
-#### 2. Connect Dockhand to your Git Catalog (Run Once)
+#### Connect Dockhand to your Git Catalog (Run Once)
 Bootstrap your applications repository in Dockhand so it knows where to fetch compose files:
    ```bash
    # If public:
@@ -122,8 +122,9 @@ Bootstrap your applications repository in Dockhand so it knows where to fetch co
    just dockhand bootstrap https://github.com/epcim/containers-stacks.git main password your-username <token>
    ```
 
-3. **Register and Sync your Apps**:
-   To register a stack and deploy it with its secrets, run:
+#### Register and Sync your Apps
+
+To register a stack and deploy it with its secrets, run:
    ```bash
    # Register the stack (one-time)
    just dockhand register homepage
