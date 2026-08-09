@@ -282,15 +282,24 @@ just forgejo restore <file>     # Restore from backup tarball
 
 ### Dockhand CLI Operations
 
-Day-to-day stack deployments are extremely simple. You only need two commands:
+Day-to-day stack deployments are extremely simple. You can use the full `just dockhand` commands, or the convenient, much shorter **`just d` alias**!
 
 ```bash
 # 1. Register a new stack from your catalog (auto-detects repository)
-just dockhand register <appname>
+just d register <appname>
 
 # 2. Sync, push environment variables/secrets, and deploy!
-just dockhand sync <appname>
+just d sync <appname>
 ```
+
+> [!TIP]
+> **Convenient `just d` Shorthand**:
+> You can use the short alias `just d` for any Dockhand command. For example:
+> * `just d list` — Show all registered repositories and stacks
+> * `just d status` — Check the deployment/sync status of all stacks
+> * `just d info <stack>` — Deep details and sync status for a stack
+> * `just d deploy <stack>` — Deploy or restart a stack on the NAS
+> * `just d sync <stack> [force]` — Sync Git, upload `.env`, and deploy (pass `"true"` to force-recreate)
 
 #### Environment & Secrets (Dynamic Injection)
 When you run `just dockhand sync <appname>`, the CLI automatically:
