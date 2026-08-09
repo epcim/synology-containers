@@ -87,6 +87,30 @@ register name repo_id="":
     or begin; echo "{{FAIL}} register {{name}}"; exit 1; end
     echo "{{OK}} {{name}} registered (id: "(echo $resp | jq -r '.id')")"
 
+# List all git stacks, repositories, and credentials in Dockhand
+list:
+    just dockhand _list
+
+# Show sync status of all registered stacks
+status:
+    just dockhand _list
+
+# Show details for a specific git stack
+info name:
+    just dockhand _info {{name}}
+
+# Deploy a specific stack by name
+deploy name:
+    just dockhand _deploy {{name}}
+
+# Deploy all registered stacks
+deploy-all:
+    just dockhand _deploy-all
+
+# Sync and deploy all stacks
+sync-all:
+    just dockhand _sync-all
+
 # [private] List all git stacks and their status
 _list:
     #!/usr/bin/env fish
