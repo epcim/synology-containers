@@ -103,14 +103,23 @@ Now, open DSM and deploy Traefik and Dockhand directly via the Synology Containe
 Now that Dockhand and Traefik are running, you can deploy any application from your separate Stacks catalog using your workstation terminal.
 
 #### Clone your Stacks Catalog (Workstation Only)
-Clone your separate applications repository (`containers-stacks.git`) **only on your workstation** (e.g. inside `_stacks/` folder or as a sibling directory). 
 
-> [!IMPORTANT]
-> **Do not clone this on your Synology NAS!** Dockhand will pull this repository directly from Git. You only keep a local clone on your workstation to edit configurations, `.env` settings, and run the deployment CLI.
+Clone your separate applications repository (`containers-stacks.git`) **only on your workstation** directly into the `_stacks/` folder:
 
 ```bash
 git clone https://github.com/epcim/containers-stacks.git _stacks
 ```
+
+> [!TIP]
+> **The Hybrid Git Secrets Backup Pattern**:
+> By keeping `_stacks/` as a normal folder clone (retaining its `.git/` folder inside so you can still run `git pull` cleanly), you can securely version and back up your encrypted local secrets directly inside your parent repository:
+>
+> 1. **Public Catalog Ignored**: All generic `compose.yaml` files inside `_stacks/` are completely ignored by this parent repository (configured via `.gitignore`).
+> 2. **Private Secrets Tracked**: Any encrypted `.secrets.env` files (e.g. `_stacks/appname/.secrets.env`) are **automatically un-ignored**! They are tracked, committed, and safely backed up directly inside your private fork of this parent repository.
+>
+> To do this safely without leaking anything:
+> * Keep your parent repository's **`main`** branch clean, tracking the public upstream (used to submit PRs).
+> * Maintain a dedicated local branch named after your deployment (e.g. **`deploy/synology`**) to commit your private `.secrets.env` and `.env` files directly inside your `_stacks/` folder!
 
 #### Connect Dockhand to your Git Catalog (Run Once)
 Bootstrap your applications repository in Dockhand so it knows where to fetch compose files:
