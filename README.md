@@ -351,22 +351,22 @@ Traefik runs internally on port 9980 (HTTP, firewall-blocked externally).
 
 ---
 
-## Multi-Environment Workflows (Git Worktrees)
+## 🌐 Multi-Environment Workflows (Git Worktrees)
 
-If you manage multiple physical Synology NAS deployments (e.g., a **Home NAS** and a **Labs NAS**), you can collapse multiple repositories down to **one single private Forgejo repository** using **branch isolation** and **Git Worktrees**.
+If you manage multiple physical Synology NAS deployments (e.g., a **Home NAS** and a **Labs NAS**), you can collapse multiple configuration repositories down to **one single private development Git server** using **branch isolation** and **Git Worktrees**.
 
 ### 🏗️ Unified Branching Concept
 
-Your central private repository contains separate isolated branches:
-* **`main`**: Tracks the pristine upstream templates (this public repo).
-* **`wt-home`**: Holds your private Home NAS configurations and secrets.
-* **`wt-labs`**: Holds your private Labs NAS configurations and secrets.
+Your central private Git repository manages separate, isolated environment branches:
+* **`main`**: Tracks the pristine upstream infrastructure templates.
+* **`wt-home`**: Holds your private, environment-specific Home NAS configurations and secrets.
+* **`wt-labs`**: Holds your private, environment-specific Labs NAS configurations and secrets.
 
 ---
 
-### 🌟 Mounting Environment Worktrees (Workstation Best Practice)
+### 🌟 Sibling Worktree Mounts (Workstation Best Practice)
 
-To manage these environments concurrently without switching branches or cloning full database copies, use this dynamic path-appending best practice inside your parent workspace folder:
+To manage these environments concurrently without switching branches or duplicating workspace folders, use the **sibling suffix pattern** appending `-wt-<env>` directly to your workspace `$PWD` prefix:
 
 ```bash
 # 🏡 Setup Home NAS deployment worktree
@@ -378,46 +378,114 @@ git branch wt-labs --track origin/wt-labs
 git worktree add $PWD-wt-labs wt-labs
 ```
 
-This dynamically creates sibling directories with the perfect `-wt-<env>` naming suffix grouping them in your workspace:
-* `.../containers-synology/` (Prisinte upstream branch)
-* `.../containers-synology-wt-home/` (Your Home NAS workspace)
-* `.../containers-synology-wt-labs/` (Your Labs NAS workspace)
+This dynamically maps completely isolated sibling directories inside your development Workspace:
+* `.../containers-synology/` (Pristine template branch - `main`)
+* `.../containers-synology-wt-home/` (Your Home NAS workspace - `wt-home`)
+* `.../containers-synology-wt-labs/` (Your Labs NAS workspace - `wt-labs`)
 
 ---
 
-### 🔄 Daily Sync and Merge Operations
+### 🎛️ Best Practice Multi-Remote Architecture
 
-To pull the latest public infrastructure updates (like Traefik improvements or new CLI scripts) into your active environment branches, execute pull merges directly inside your worktrees:
+To maintain a secure firewall between public templates, your private server development, and deployment checkouts, set up your workspace remotes using this clean architecture:
 
-#### 1. Pull pristine base updates into your worktree:
+| Remote Name | Target Git URL | Purpose |
+|-------------|----------------|---------|
+| **`upstream`** | `ssh://git@github.com/yourorg/containers-synology.git` | Public infrastructure template catalog (Read-only) |
+| **`upstream-private`** | `ssh://git@forgejo.yourdomain.com:2222/username/containers-synology-upstream.git` | Your private central Gitea/Forgejo master repository (development upstream) |
+| **`origin`** | `ssh://git@forgejo.yourdomain.com:2222/username/containers-synology.git` | Active environment/deployment remote configurations |
+| **`gh`** | `git@github.com:yourorg/containers-synology-share.git` | Your public GitHub sharing remote (push-only for community) |
+| **`stacks`** | `ssh://git@github.com/yourorg/containers-stacks.git` | Applications catalog repository |
+
+#### Configure your remotes inside an active worktree (e.g., `wt-labs`):
 ```bash
-# Switch to your active worktree
-cd ../containers-synology-wt-home
+# Point upstream back to public GitHub templates
+git remote set-url upstream ssh://git@github.com/yourorg/containers-synology.git
 
-# Pull and merge the upstream changes cleanly (resolve conflicts as merges)
-git pull upstream main --no-rebase
+# Set up your private Gitea remote for secure developments
+git remote add upstream-private ssh://git@forgejo.yourdomain.com:2222/username/containers-synology-upstream.git 2>/dev/null || \
+git remote set-url upstream-private ssh://git@forgejo.yourdomain.com:2222/username/containers-synology-upstream.git
 ```
 
-#### 2. Resolving Documentation Conflicts (Standard Practice):
-If base documentation files (like `README.md`) conflict during upstream merges, simply resolve them in favor of the incoming clean upstream version:
+---
+
+### 🛡️ How to Resolve Pull Merges Instantly (Zero-Conflict Secrets)
+
+When you pull base infrastructure updates from your private Gitea upstream into your active environment branch, Git might occasionally flag file conflicts on configurations you intentionally modified or hardcoded locally. 
+
+Standard Git provides **fully automated strategies** that resolve all conflicts in 1 second without you having to manually inspect a single line:
+
+#### Option A: Automatically keep YOUR local environment configurations (Recommended)
+If there is any conflict, Git will merge everything cleanly, and automatically choose **your local configurations** (like custom paths, local volume mounts, or private settings) over the incoming changes:
 ```bash
-# Keep the polished incoming upstream README
-git checkout --theirs README.md
-git add README.md
-git commit -m "merge: pull clean upstream base updates"
+# Abort any active stuck merge
+git merge --abort 2>/dev/null
+
+# Pull with automatic 'ours' strategy override
+git pull upstream-private main --no-rebase -X ours
 ```
 
-#### 3. Update Stacks Catalog (`_stacks/`):
-Use `git-cross` to seamlessly pull the clean applications catalog into your worktree:
+#### Option B: Automatically accept ALL incoming upstream configurations
+If you want to overwrite your local configurations and take 100% of the incoming Gitea versions on conflict:
 ```bash
-git cross sync
+# Abort any active stuck merge
+git merge --abort 2>/dev/null
+
+# Pull with automatic 'theirs' strategy override
+git pull upstream-private main --no-rebase -X theirs
+```
+
+---
+
+### 🔀 git-cross Integration & Shielding
+
+[`git-cross`](https://github.com/epcim/git-cross) is used to cleanly overlay the public application stacks catalog (`containers-stacks.git`) directly into your local `_stacks/` workspace directory.
+
+#### The `.crossignore` Safeguard (Active Local Shield)
+Because `git-cross` patches files from the public repository, we use a **`.crossignore`** file committed at your repository root to act as your **local shield**. Any files matching `.crossignore` will **never** be touched or overwritten by overlay syncs!
+
+```text
+# === .crossignore ===
+# Protect your private settings, custom compose paths, and dashboard configs:
+.env
+.env.secrets
+*.env*
+docker-compose.override.yml
+docusaurus/site/node_modules/
+docusaurus/repos.json
+homepage/config/services.yaml
+homepage/config/bookmarks.yaml
+homepage/config/settings.yaml
+homepage/config/widgets.yaml
+```
+
+---
+
+### 🚨 The Git Worktree Directory Assumption Bug
+
+> [!IMPORTANT]
+> **The Worktree File vs. Directory Bug**:
+> In a standard main Git clone, `.git` is a **directory**.
+> However, inside a **Git Worktree** (like your `wt-labs`), `.git` is a **text file** containing a reference pointer pointing back to the main repository database.
+>
+> Because `git-cross` attempts to create snapshot/stash rollback backups inside `.git/` assuming it is always a directory, running `git cross sync` will **crash** with:
+> `mkdir .../.git: not a directory`
+
+#### 💡 The Robust Solution: Always Use Replay!
+To bypass this bug inside any Git Worktree, simply run **`git cross replay`**! 
+* `git cross sync` tries to write delta backup snapshots inside `.git/`, which crashes.
+* `git cross replay` completely bypasses the stashing step, pulls fresh files from its caches, and overlays your clean stacks folder perfectly while respecting your `.crossignore` shields!
+
+```bash
+# Run this inside any Git Worktree as your standard sync command:
+git cross replay
 ```
 
 ---
 
 ### 🚀 Deploying to Live Hardware
 
-When setting up your live NAS servers, clone your environment branch directly as the primary default branch:
+When setting up your live NAS servers, clone your branch directly as the primary default branch:
 
 #### On your Home Synology NAS via SSH:
 ```bash
@@ -437,3 +505,4 @@ git clone -b wt-labs ssh://git@forgejo.yourdomain.com:2222/username/containers-s
 - [ARCHITECTURE.md](_docs/ARCHITECTURE.md) - System design
 - [NETWORKING.md](_docs/NETWORKING.md) - Network isolation
 - [DESIGN.md](_docs/DESIGN.md) - Design decisions
+
