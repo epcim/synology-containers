@@ -37,7 +37,8 @@ keys.txt
 *.log
 
 # Stacks - Ignore everything EXCEPT encrypted .secrets.env files!
-_stacks/*
+_stacks/**
+!_stacks/**/
 !_stacks/**/.secrets.env
 _stacks_temp
 
