@@ -1,16 +1,17 @@
 # Synology ContainerManager Repository
 
-Docker container configurations for Synology NAS (DSM 7.3+).
+Docker container configurations for Synology NAS (DSM 7.3+), supporting multi-environment deployments via clean Git Worktrees.
 
 ---
 
-## 🚀 Simplified Workflow Philosophy
+## 🚀 Workflow Philosophy
 
-This repository manages only your **core routing and management infrastructure** (Traefik + Dockhand). All of your individual application stacks (Homepage, Joplin, Calibre, beets, etc.) live in a **completely separate Git repository** containing your Docker Compose configurations.
+This repository manages only your **core routing and management infrastructure** (Traefik + Dockhand). All of your individual application stacks (Homepage, Joplin, Calibre, beets, etc.) live in a **completely separate Git repository** (the applications catalog) containing your generic Docker Compose configurations.
 
 * **No Redundancy**: You **never** clone or download your applications repository (`_stacks/`) on the remote Synology NAS. 
 * **Pure GitOps**: Dockhand pulls your application configurations directly from your remote Git server (GitHub or Forgejo) to execute them.
-* **Supplement CLI**: Your workstation `just` CLI is used strictly to register new apps and securely upload environment variables/secrets on the fly.
+* **Workstation-Driven**: Your workstation `just` CLI is used strictly to register new apps and securely upload environment variables/secrets on the fly.
+* **Unified Codebase**: Manage all your physical deployments (e.g., Home NAS and Lab NAS) from a single private repository using branch isolation and **Git Worktrees**.
 
 ---
 
@@ -18,11 +19,11 @@ This repository manages only your **core routing and management infrastructure**
 
 ### Phase 1: Core Infrastructure Setup (On Synology NAS)
 
-To get started, you only need to clone this core infrastructure repository onto your NAS and launch Traefik and Dockhand.
+To get started, you clone this core infrastructure repository onto your NAS and launch Traefik and Dockhand.
 
 #### Mount the NAS Folder (Locally on Workstation)
 
-Mount the remote NAS `/volume1/docker` folder directly onto your workstation. This allows you to work with the filesystem directly from your local IDE (e.g. VS Code, Cursor) and run local CLI tools like `just`:
+Mount the remote NAS `/volume1/docker` folder directly onto your workstation. This allows you to work with the filesystem directly from your local IDE (e.g., VS Code, Cursor) and run local CLI tools like `just`:
 
 #### On macOS:
 ```bash
@@ -30,9 +31,9 @@ Mount the remote NAS `/volume1/docker` folder directly onto your workstation. Th
 mkdir -p /Volumes/docker
 
 # Mount the remote folder via SMB (replace with your NAS credentials and IP):
-mount_smbfs - //username@192.168.88.200/docker/ /Volumes/docker
+mount_smbfs - //username@192.168.1.100/docker/ /Volumes/docker
 ```
-*(On macOS, you can also mount this in Finder by pressing `CMD + K` and typing `smb://192.168.88.200/docker`)*
+*(On macOS, you can also mount this in Finder by pressing `CMD + K` and typing `smb://192.168.1.100/docker`)*
 
 #### On Linux:
 ```bash
@@ -44,7 +45,7 @@ sudo dnf install cifs-utils  # RHEL/Fedora/Arch
 sudo mkdir -p /mnt/docker
 
 # Mount the remote folder via SMB (replace with your user and IP):
-sudo mount -t cifs -o username=your-username,uid=$(id -u),gid=$(id -g) //192.168.88.200/docker /mnt/docker
+sudo mount -t cifs -o username=your-username,uid=$(id -u),gid=$(id -g) //192.168.1.100/docker /mnt/docker
 ```
 
 #### Clone and Configure (Locally in the Mount)
@@ -56,7 +57,7 @@ Once mounted, you can clone and manage the files directly inside the mount direc
 cd /Volumes/docker   # or cd /mnt/docker
 
 # Clone your fork of the repository into the mount root:
-git clone https://github.com/epcim/containers-synology.git .
+git clone https://github.com/username/containers-synology.git .
 ```
 
 1. Edit the global configuration `config.env` using your workstation IDE or local editor.
@@ -71,7 +72,7 @@ git clone https://github.com/epcim/containers-synology.git .
 Bootstrap the required Docker external networks on the remote NAS (runs once):
 
 ```bash
-ssh admin@<NAS_IP>
+ssh admin@192.168.1.100
 cd /volume1/docker
 
 # Run the networks bootstrap composition:
@@ -107,7 +108,7 @@ Now that Dockhand and Traefik are running, you can deploy any application from y
 Clone your separate applications repository (`containers-stacks.git`) **only on your workstation** directly into the `_stacks/` folder:
 
 ```bash
-git clone https://github.com/epcim/containers-stacks.git _stacks
+git clone https://github.com/username/containers-stacks.git _stacks
 ```
 
 > [!TIP]
@@ -115,20 +116,20 @@ git clone https://github.com/epcim/containers-stacks.git _stacks
 > By keeping `_stacks/` as a normal folder clone (retaining its `.git/` folder inside so you can still run `git pull` cleanly), you can securely version and back up your encrypted local secrets directly inside your parent repository:
 >
 > 1. **Public Catalog Ignored**: All generic `compose.yaml` files inside `_stacks/` are completely ignored by this parent repository (configured via `.gitignore`).
-> 2. **Private Secrets Tracked**: Any encrypted `.secrets.env` files (e.g. `_stacks/appname/.secrets.env`) are **automatically un-ignored**! They are tracked, committed, and safely backed up directly inside your private fork of this parent repository.
+> 2. **Private Secrets Tracked**: Any encrypted `.secrets.env` files (e.g., `_stacks/appname/.secrets.env`) are **automatically un-ignored**! They are tracked, committed, and safely backed up directly inside your private fork of this parent repository.
 >
 > To do this safely without leaking anything:
 > * Keep your parent repository's **`main`** branch clean, tracking the public upstream (used to submit PRs).
-> * Maintain a dedicated local branch named after your deployment (e.g. **`deploy/synology`**) to commit your private `.secrets.env` and `.env` files directly inside your `_stacks/` folder!
+> * Maintain a dedicated local branch named after your deployment (e.g., `wt-home` or `wt-labs`) to commit your private `.secrets.env` and `.env` files directly inside your `_stacks/` folder!
 
 #### Connect Dockhand to your Git Catalog (Run Once)
 Bootstrap your applications repository in Dockhand so it knows where to fetch compose files:
    ```bash
    # If public:
-   just dockhand bootstrap https://github.com/epcim/containers-stacks.git
+   just dockhand bootstrap https://github.com/username/containers-stacks.git
    
    # If private (with token):
-   just dockhand bootstrap https://github.com/epcim/containers-stacks.git main password your-username <token>
+   just dockhand bootstrap https://github.com/username/containers-stacks.git main password your-username <token>
    ```
 
 #### Register and Sync your Apps
@@ -142,7 +143,9 @@ To register a stack and deploy it with its secrets, run:
    just dockhand sync homepage
    ```
 
-## Structure
+---
+
+## Directory Structure
 
 ```
 /volume1/docker/
@@ -180,6 +183,8 @@ To register a stack and deploy it with its secrets, run:
 └── _export/                    # Synology JSON imports (legacy)
 ```
 
+---
+
 ## Configuration
 
 ### Shared Configuration (`config.env`)
@@ -187,10 +192,10 @@ To register a stack and deploy it with its secrets, run:
 All stacks share common variables defined in `config.env` at the repo root:
 
 ```bash
-LOCAL_DOMAIN=example.familyds.net
+LOCAL_DOMAIN=yourdomain.com
 TZ=Europe/Prague
 DOCKER_DATA=/volume1/docker
-NAS_IP=172.31.2.12
+NAS_IP=192.168.1.100
 PUID=1026
 PGID=100
 TRAEFIK_NETWORK=traefik_proxy
@@ -217,8 +222,9 @@ forgejo/.env        -> FORGEJO_DB_TYPE, FORGEJO_SSH_PORT, ...
 ### Secrets
 
 Infrastructure stacks (root level) use `.env.secrets` files encrypted as `.secrets.env` with SOPS/AGE.
-Application stacks (`_stacks/`) have **no secrets committed** -- secrets are configured
-in the Dockhand UI (Config Sets) at deploy time.
+Application stacks (`_stacks/`) have **no secrets committed** -- secrets are configured in the Dockhand UI (Config Sets) at deploy time.
+
+---
 
 ## Usage Guide
 
@@ -297,10 +303,11 @@ Whenever you want to add or modify an application:
    just dockhand sync myapp
    ```
 
+---
+
 ## Network Architecture
 
-All services are accessed through Traefik reverse proxy. No direct port exposure
-(except Forgejo SSH on port 2222).
+All services are accessed through Traefik reverse proxy. No direct port exposure (except Forgejo SSH on port 2222).
 
 ```
 Client -> Synology DSM Reverse Proxy (443) -> Traefik (9980) -> Container
@@ -308,8 +315,8 @@ Client -> Synology DSM Reverse Proxy (443) -> Traefik (9980) -> Container
 
 Each service needs:
 1. **Traefik labels** in compose (routing rules)
-2. **Synology DSM reverse proxy entry** (`subdomain.example.familyds.net:443` -> `localhost:9980`)
-3. **DNS record** resolving subdomain -> NAS IP (`172.31.2.12`)
+2. **Synology DSM reverse proxy entry** (`subdomain.yourdomain.com:443` -> `localhost:9980`)
+3. **DNS record** resolving subdomain -> NAS IP (`192.168.1.100`)
 
 ## URLs (after deployment)
 
@@ -318,36 +325,93 @@ Traefik runs internally on port 9980 (HTTP, firewall-blocked externally).
 
 | Service | URL |
 |---------|-----|
-| Forgejo | https://forgejo.example.familyds.net |
-| Traefik Dashboard | https://traefik.example.familyds.net/dashboard/ |
-| Dockhand | https://dockhand.example.familyds.net |
-| Dockhand (direct) | http://172.31.2.12:3080 |
-| Komodo | https://komodo.example.familyds.net |
+| Forgejo | https://forgejo.yourdomain.com |
+| Traefik Dashboard | https://traefik.yourdomain.com/dashboard/ |
+| Dockhand | https://dockhand.yourdomain.com |
+| Dockhand (direct) | http://192.168.1.100:3080 |
+| Komodo | https://komodo.yourdomain.com |
+
+---
 
 ## Multi-Environment Workflows (Git Worktrees)
 
-If you are managing multiple Synology NAS deployments (e.g., a Home NAS and an STDL NAS), you can use **Git Worktrees** to maintain isolated, branch-specific checkouts of this repository side-by-side in your workspace.
+If you manage multiple physical Synology NAS deployments (e.g., a **Home NAS** and a **Labs NAS**), you can collapse multiple repositories down to **one single private Forgejo repository** using **branch isolation** and **Git Worktrees**.
 
-This is highly recommended as it shares a single `.git` database on your machine while completely avoiding branch-switching and submodule pointer synchronization errors.
+### 🏗️ Unified Branching Concept
 
-### 🌟 Mounting Environment Worktrees (Best Practice)
+Your central private repository contains separate isolated branches:
+* **`main`**: Tracks the pristine upstream templates (this public repo).
+* **`wt-home`**: Holds your private Home NAS configurations and secrets.
+* **`wt-labs`**: Holds your private Labs NAS configurations and secrets.
 
-To check out separate deployments concurrently, use this dynamic path-appending best practice in your terminal:
+---
+
+### 🌟 Mounting Environment Worktrees (Workstation Best Practice)
+
+To manage these environments concurrently without switching branches or cloning full database copies, use this dynamic path-appending best practice inside your parent workspace folder:
 
 ```bash
 # 🏡 Setup Home NAS deployment worktree
-git branch wt-home --track home/main
+git branch wt-home --track origin/wt-home
 git worktree add $PWD-wt-home wt-home
 
-# 🏭 Setup STDL NAS deployment worktree
-git branch wt-stdl --track stdl/main
-git worktree add $PWD-wt-stdl wt-stdl
+# 🧪 Setup Labs NAS deployment worktree
+git branch wt-labs --track origin/wt-labs
+git worktree add $PWD-wt-labs wt-labs
 ```
 
 This dynamically creates sibling directories with the perfect `-wt-<env>` naming suffix grouping them in your workspace:
-* `.../containers-synology/` (Pristine upstream branch)
-* `.../containers-synology-wt-home/` (Your Home NAS configurations & secrets)
-* `.../containers-synology-wt-stdl/` (Your STDL NAS configurations & secrets)
+* `.../containers-synology/` (Prisinte upstream branch)
+* `.../containers-synology-wt-home/` (Your Home NAS workspace)
+* `.../containers-synology-wt-labs/` (Your Labs NAS workspace)
+
+---
+
+### 🔄 Daily Sync and Merge Operations
+
+To pull the latest public infrastructure updates (like Traefik improvements or new CLI scripts) into your active environment branches, execute pull merges directly inside your worktrees:
+
+#### 1. Pull pristine base updates into your worktree:
+```bash
+# Switch to your active worktree
+cd ../containers-synology-wt-home
+
+# Pull and merge the upstream changes cleanly (resolve conflicts as merges)
+git pull upstream main --no-rebase
+```
+
+#### 2. Resolving Documentation Conflicts (Standard Practice):
+If base documentation files (like `README.md`) conflict during upstream merges, simply resolve them in favor of the incoming clean upstream version:
+```bash
+# Keep the polished incoming upstream README
+git checkout --theirs README.md
+git add README.md
+git commit -m "merge: pull clean upstream base updates"
+```
+
+#### 3. Update Stacks Catalog (`_stacks/`):
+Use `git-cross` to seamlessly pull the clean applications catalog into your worktree:
+```bash
+git cross sync
+```
+
+---
+
+### 🚀 Deploying to Live Hardware
+
+When setting up your live NAS servers, clone your environment branch directly as the primary default branch:
+
+#### On your Home Synology NAS via SSH:
+```bash
+git clone -b wt-home ssh://git@forgejo.yourdomain.com:2222/username/containers-synology.git /volume1/docker
+```
+
+#### On your Labs Synology NAS via SSH:
+```bash
+git clone -b wt-labs ssh://git@forgejo.yourdomain.com:2222/username/containers-synology.git /volume1/docker
+```
+
+---
 
 ## Documentation
 
