@@ -11,8 +11,11 @@
 
 set shell := ["fish", "-c"]
 
-# Secure/Insecure Curl command
-CURL := "curl -k"
+# Optional Basic Auth credentials for Dockhand API (format: username:password)
+DOCKHAND_AUTH := env("DOCKHAND_AUTH", `grep '^DOCKHAND_AUTH=' .env 2>/dev/null | cut -d'=' -f2- || echo ''`)
+
+# Secure/Insecure Curl command (with optional basic auth support)
+CURL := "curl -k" + (if DOCKHAND_AUTH != "" { " -u '" + DOCKHAND_AUTH + "'" } else { "" })
 
 LOCAL_DOMAIN := env("LOCAL_DOMAIN", `grep '^LOCAL_DOMAIN=' config.env 2>/dev/null | cut -d'=' -f2- || echo 'example.familyds.net'`)
 
