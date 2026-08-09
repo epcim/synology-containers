@@ -25,7 +25,7 @@ API := env("DOCKHAND_API", "https://dockhand." + LOCAL_DOMAIN)
 REPO_ID := env("DOCKHAND_REPO_ID", "3")
 
 # Path to stacks directory (resolved from repo root)
-STACKS_DIR := justfile_directory() / ".." / "_stacks"
+STACKS_DIR := justfile_directory() / "_stacks"
 
 # Status prefixes (colored)
 OK   := `printf '\033[32m✓\033[0m'`
