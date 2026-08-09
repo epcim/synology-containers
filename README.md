@@ -324,6 +324,31 @@ Traefik runs internally on port 9980 (HTTP, firewall-blocked externally).
 | Dockhand (direct) | http://172.31.2.12:3080 |
 | Komodo | https://komodo.example.familyds.net |
 
+## Multi-Environment Workflows (Git Worktrees)
+
+If you are managing multiple Synology NAS deployments (e.g., a Home NAS and an STDL NAS), you can use **Git Worktrees** to maintain isolated, branch-specific checkouts of this repository side-by-side in your workspace.
+
+This is highly recommended as it shares a single `.git` database on your machine while completely avoiding branch-switching and submodule pointer synchronization errors.
+
+### 🌟 Mounting Environment Worktrees (Best Practice)
+
+To check out separate deployments concurrently, use this dynamic path-appending best practice in your terminal:
+
+```bash
+# 🏡 Setup Home NAS deployment worktree
+git branch wt-home --track home/main
+git worktree add $PWD-wt-home wt-home
+
+# 🏭 Setup STDL NAS deployment worktree
+git branch wt-stdl --track stdl/main
+git worktree add $PWD-wt-stdl wt-stdl
+```
+
+This dynamically creates sibling directories with the perfect `-wt-<env>` naming suffix grouping them in your workspace:
+* `.../containers-synology/` (Pristine upstream branch)
+* `.../containers-synology-wt-home/` (Your Home NAS configurations & secrets)
+* `.../containers-synology-wt-stdl/` (Your STDL NAS configurations & secrets)
+
 ## Documentation
 
 - [DEPLOYMENT.md](_docs/DEPLOYMENT.md) - Step-by-step guide
