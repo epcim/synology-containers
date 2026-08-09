@@ -305,6 +305,33 @@ Without this rule, containers cannot reach each other, the LAN, or the internet.
 
 Verify with: `id <username>` via SSH.
 
+## AI Agent Operational Rules & Lessons Learned (Session Insights)
+
+Future agents working on this repository must strictly adhere to these architectural rules and system design insights:
+
+### 1. No Deployment Workarounds or Logic Hacks
+* **Rule**: Do not write complex custom scripts or env-override logic inside `entrypoint.sh` or `compose.yaml` to handle private custom configurations (such as custom `repos.json` files for private cheatsheets).
+* **Architectural Solution**: Treat the aplikační katalog (`containers-stacks`) as a **private fork** on the local Forgejo server. This allows users to freely commit private `.env` files and `repos.json` configurations directly into their private fork without polluting the upstream open-source templates.
+* **Fallback Design**: Ensure default configurations (like `docusaurus-empty` named volumes and default environmental variables) are safe and non-blocking so the public repo works out-of-the-box.
+
+### 2. Sibling Worktree & Replay Synchronization
+* **Issue**: Editing files directly on disk across both parent (`containers-synology-upstream`) and sibling worktrees (`containers-synology-wt-stdl`) creates untracked or unstaged modifications. When pulling or running `git cross replay`, these modifications cause git merge conflicts or get "downgraded" to older versions.
+* **Rule**: Always perform and commit edits in the parent repository (`containers-synology-upstream`) first, push them upstream, and then let the user pull or replay them cleanly on their worktrees. Avoid writing files directly to sibling worktrees unless absolutely necessary.
+
+### 3. Keep Public & Private Upstream Remotes in Sync
+* **Issue**: `git cross replay` fetches and patches files from the public GitHub upstream remote (`gh` / `epcim/containers-synology.git`), whereas daily development is pushed to the private Gitea remote (`origin`).
+* **Rule**: Any architectural changes, `Justfile` recipes, or README updates must be pushed to **both** Gitea (`origin`) and GitHub (`gh`) to prevent `git cross replay` from fetching old files and downgrading the local working directory.
+
+### 4. Justfile Path Resolution Scope
+* **Issue**: The `justfile_directory()` function inside imported modules (e.g., `dockhand/dockhand.just` imported via `mod`) evaluates to the **root Justfile's folder** (repository root), not the module's folder.
+* **Rule**: Path references inside imported modules must resolve directly from the root level. For example, use `STACKS_DIR := justfile_directory() / "_stacks"` instead of traversing up with `..`.
+
+### 5. Secure Host Path Volume Mount Fallbacks
+* **Issue**: Relative host bind-mounts (like `./empty`) fail in socket-mounted container managers (such as Dockhand) because the path resolves incorrectly on the remote daemon.
+* **Rule**: Always define safe named volume fallbacks (e.g., `${LOCAL_DOCS_PATH:-docusaurus-empty}`) inside `compose.yaml` to ensure clean container boots even if host environment paths are missing.
+
+---
+
 ## References
 
 - [_docs/DESIGN.md](_docs/DESIGN.md) - Design decisions
